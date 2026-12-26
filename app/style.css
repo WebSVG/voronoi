@@ -11,11 +11,12 @@ main{display:flex;flex-direction:column;min-height:0;position:relative}
 .bar h1{font-size:16px}
 .bar .seg,.bar .seg button{flex:none}
 .bar nav{display:flex;gap:14px;margin:0 auto 0 8px}
+.bar nav button{border:0;background:none;padding:0;color:#8F350B;text-decoration:underline;white-space:nowrap}.bar nav button:hover{color:var(--ink)}
 .bar nav a{display:inline-flex;align-items:center;gap:5px;color:#8F350B;line-height:32px;white-space:nowrap;text-decoration:none}.bar nav a>span:not(.sr){text-decoration:underline}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.bar nav a:hover{color:var(--ink)}
 #stage{flex:1 1 0;min-height:0;position:relative}
 #svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
-[data-g]:hover .knob{fill:var(--ink)}
+.knob{fill:#6B7C84}[data-g]:hover .knob{fill:var(--go)}
 .b{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:#fff}
 .b:hover{border-color:var(--soft)}.b:disabled{color:#66747B;background:#F3F6F7;cursor:default;border-color:var(--line)}
 .go{background:var(--go);border-color:var(--go);color:#fff;font-weight:600}.go:hover{background:#8F350B}
@@ -37,7 +38,6 @@ input[type=range]{accent-color:var(--go);width:100%;margin:0;height:24px;cursor:
 .two{min-height:2.8em}
 .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .t{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 5px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .t:hover{border-color:var(--soft)}
 .hint{margin:0;font-size:13px;color:var(--soft)}
 #parts{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto;scrollbar-width:thin}
@@ -82,6 +82,17 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
 #pic span{flex:1 1 240px}
 #note{position:absolute;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:min(560px,calc(100% - 32px));background:var(--ink);color:#fff;border-radius:6px;padding:10px 14px}
 #drop{position:fixed;inset:12px;border:3px dashed var(--go);border-radius:12px;background:#ffffffe0;display:grid;place-items:center;font-size:20px;font-weight:600;z-index:5;pointer-events:none}
+#note a{color:inherit;font-weight:600}
+/* the guide: one bright spot on a dark page, with a card beside it */
+#tour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:var(--ink);overflow:hidden}
+#tour::backdrop{background:none}
+#spot{position:absolute;border-radius:8px;box-shadow:0 0 0 200vmax #0F1B21B3;outline:2px solid #fff;pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+#card{position:absolute;width:min(420px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:16px;border-radius:8px;background:#fff;font-size:15px;line-height:1.5;transition:left .25s,top .25s}
+#card h2{font-size:18px;padding-right:44px}#card p{margin:6px 0 12px}#card a{color:#8F350B}
+#tour-x{position:absolute;right:10px;top:10px;width:36px;padding:0;border-color:transparent}
+#tour-n{color:var(--soft)}
+.pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.pics figure{margin:0;font-size:13px;line-height:1.3}.pics img{display:block;width:100%;aspect-ratio:122/82;background:#E9EEF0;border-radius:4px;padding:4px;margin-bottom:4px}
 @media(max-width:820px){
  body{grid-template:minmax(0,42%) auto minmax(0,1fr)/minmax(0,1fr)}
  main{grid-area:1/1}#rail{grid-area:2/1;flex-direction:row;padding:4px 6px 0;border-top:1px solid var(--line)}

@@ -1,3 +1,4 @@
+import { makeTour } from './tour.js';
 import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
 import { UNIT, LIM, FIRST, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink } from './design.js';
 import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
@@ -33,8 +34,8 @@ const view = () => {
   if (drag && drag.g) return { ...drag.V, bw, bh, fit: u };
   return zoom ? { ...zoom, bw, bh, fit: u } : { u, x: -(bw * u - d.w) / 2, y: -(bh * u - d.h) / 2, bw, bh, fit: u };
 };
-const CURSOR = { x: 'ew-resize', y: 'ns-resize', xy: 'nwse-resize' };
-const HANDLES = [['x', 1, 0, 0, 'Drag to change the width'], ['y', 0, 1, 90, 'Drag to change the height'], ['xy', 1, 1, 45, 'Drag to change width and height']];
+const CURSOR = { x: 'ew-resize', y: 'ns-resize' };
+const HANDLES = [['x', 1, 0, 0, 'Drag to change the width'], ['y', 0, 1, 90, 'Drag to change the height']];
 const draw = () => {
   V = view(); const k = V.u, dot = d.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
@@ -42,7 +43,7 @@ const draw = () => {
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(d, 1.4 * k)}</g>
   ${d.points || tool !== 'move' ? `<path d="${dot}" stroke="#fff" stroke-width="${9 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#B4430F" stroke-width="${6 * k}" stroke-linecap="round"/>` : ''}
   <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
-  ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 20 * k : d.w / 2} ${y ? d.h + 20 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-22" y="-22" width="44" height="44" fill="transparent"/><rect class="knob" x="-15" y="-10" width="30" height="20" rx="5" fill="#B4430F"/><path d="M-9 0H9M-5 -4L-9 0L-5 4M5 -4L9 0L5 4" fill="none" stroke="#fff" stroke-width="2"/></g>`).join('')}`;
+  ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
   sync();
 };
 
@@ -147,7 +148,12 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden = true; if (e.dataTransfer.files[0]) openAny(e.dataTransfer.files[0]); });
 
 // a host page may bring its own way to save a file
-const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
+const deliver = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
+const save = (name, blob) => { // after the first saved file, one friendly line, and only once
+  deliver(name, blob); if (store.get('thanked') || name.endsWith('.json')) return; store.set('thanked', 1);
+  say('This editor is free and has no ads. If it helps you, '); $('note').insertAdjacentHTML('beforeend', '<a href="https://github.com/WebSVG/voronoi" target="_blank" rel="noopener">give it a star on GitHub</a>.');
+  clearTimeout(noteT); noteT = setTimeout(() => { $('note').hidden = true; }, 15000);
+};
 const fileName = (ext) => `voronoi-${show(d.w, d.unit)}x${show(d.h, d.unit)}${d.unit}.${ext}`;
 const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), ...extra });
 const savePicture = async () => {
@@ -169,7 +175,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(check({}))
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(check({})), guide: () => guide()
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
@@ -206,6 +212,8 @@ panel.addEventListener('scroll', track); rail.addEventListener('scroll', track);
 const sizes = new ResizeObserver(track); all('.sec').forEach((e) => sizes.observe(e));
 const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observe($('stage'));
 
+const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => !$('bd-' + id).hidden, panel });
+
 // ---- mouse and touch on the drawing ----
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
 // Without this the browser selects the size text, then drags that selection and cancels ours.
@@ -227,7 +235,7 @@ svg.addEventListener('pointermove', (e) => {
   const p = at(e);
   if (drag.g) {
     const q = { mm: 1, cm: 1, in: 25.4 / 16 }[d.unit], r = (x) => Math.max(LIM.w[0], Math.min(LIM.w[1], Math.round(x / q) * q)), w = r(drag.w + p[0] - drag.p[0]), h = r(drag.h + p[1] - drag.p[1]);
-    if (d.lock) { const k = drag.g === 'y' ? h / drag.h : w / drag.w; change('drag', { w: drag.w * k, h: drag.h * k }); } else change('drag', drag.g === 'x' ? { w } : drag.g === 'y' ? { h } : { w, h });
+    if (d.lock) { const k = drag.g === 'y' ? h / drag.h : w / drag.w; change('drag', { w: drag.w * k, h: drag.h * k }); } else change('drag', drag.g === 'x' ? { w } : { h });
     lastAt = Infinity; // the whole drag is one undo step
   } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
 });
