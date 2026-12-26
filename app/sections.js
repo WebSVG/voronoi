@@ -7,6 +7,7 @@ const row = (k, name, step = 1, max = LIM[k][1], min = LIM[k][0]) => `<div class
 const seg = (k, name, list) => `<div class="seg" role="group" aria-label="${name}">${list.map(([v, t]) => `<button data-set="${k}:${v}">${t}</button>`).join('')}</div>`;
 const SHAPES = [['rect', 'Box', 'M3 6H29V22H3Z'], ['round', 'Round', 'M16 4a12 10 0 1 0 .01 0Z'], ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z']];
 const DENSITY = { even: 'even', left: 'small at left', top: 'small at top', centre: 'small at centre', edge: 'small at edge', picture: 'from picture' };
+const LOOKS = [['frame', 'Frame', 'M2 3H30V25H2ZM6 7V13H13L15 7ZM19 7L17 13L26 14V7ZM6 17V21H15L13 17ZM18 17L19 21H26V18Z'], ['pieces', 'Pieces', 'M3 4H13L11 12H3ZM18 4H29V13L16 11ZM3 17H11L14 24H3ZM16 16L29 18V24H19Z'], ['lines', 'Lines', 'M2 3H30V25H2ZM2 14L13 13L16 3M13 13L18 25M15 17L30 15']];
 const LOOK = { frame: 'Frame', pieces: 'Pieces', lines: 'Lines' };
 const check = (k, name) => `<label class="c"><input type="checkbox" id="check-${k}" data-check="${k}">${name}</label>`;
 export const SECTIONS = [
@@ -19,7 +20,7 @@ export const SECTIONS = [
   { id: 'bars', t: 'Bars and corners', r: 'Bars', i: 'M5 24V12Q5 5 12 5H27M12 24V15Q12 12 15 12H27', sum: (d) => d.look === 'lines' ? 'not used for lines' : `${show(d.gap, d.unit)} ${d.unit}`,
     b: `<div id="barsbox">${row('gap', 'Bar width', 0.1, 15)}${row('rim', 'Outer rim', 0.1, 30)}${row('round', 'Roundness')}</div>` },
   { id: 'make', t: 'What you are making', r: 'Make', i: 'M4 8L16 3L28 8V20L16 25L4 20ZM4 8L16 13L28 8M16 13V25', sum: (d) => LOOK[d.look],
-    b: `${seg('look', 'What you are making', Object.entries(LOOK))}<p class="hint two" id="lookhint"></p><button class="b" data-do="colours" id="bcol">Other colours</button>` },
+    b: `<div class="three" role="group" aria-label="What you are making">${LOOKS.map(([v, t, p]) => `<button class="t" data-set="look:${v}">${ico(p)}${t}</button>`).join('')}</div><p class="hint two" id="lookhint"></p><div class="f"><button class="b" data-do="colours" id="bcol" aria-describedby="colnote">Other colours</button><span class="hint" id="colnote"></span></div>` },
   { id: 'next', t: 'Try next', i: 'M16 3L19 11L28 14L19 17L16 25L13 17L4 14L13 11Z', sum: () => '6 ideas', b: '<div class="ideas"></div>' },
   { id: 'rare', t: 'More', rare: 1, i: 'M7 13v2M16 13v2M25 13v2', sum: (d) => [d.relax ? 'relaxed' : '', d.fx ? 'effects on' : ''].filter(Boolean).join(', '),
     b: `<h3>Fine tuning</h3>${row('relax', 'Relaxation')}${row('seed', 'Pattern no.')}${check('points', 'Show cell centres')}<h3>Picture effects</h3>${check('fx', 'Use effects')}<p class="hint">For pictures only. This switches CAD export off.</p><div id="fxbox">${row('disp', 'Displacement', 0.5)}${row('turb', 'Turbulence')}</div><h3>Design file</h3><div class="f"><button class="b grow" data-do="saveDesign">Save design</button><button class="b grow" data-do="openDesign">Open design</button></div><p class="hint">Also opens seeds saved by the classic editor, and the classic editor can read the seeds in this file.</p><button class="b" data-do="reset">Start over</button>` }
