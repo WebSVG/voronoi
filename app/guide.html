@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User guide: Voronoi editor</title>
+<link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:#17242B;font:16px/1.6 'Segoe UI',system-ui,-apple-system,Roboto,sans-serif}
+header{background:#24404D;color:#fff;padding:28px 20px 32px}
+header>div,main{max-width:780px;margin:auto}
+h1{margin:0 0 6px;font-size:34px;line-height:1.1}
+header p{margin:0 0 14px;max-width:60ch}
+header a{color:#fff;margin-right:18px}
+main{padding:8px 0 60px}
+@media(max-width:820px){main{padding-inline:20px}}
+h2{margin:36px 0 6px;font-size:22px;line-height:1.25}
+p,ul,ol{margin:8px 0;max-width:68ch}
+a{color:#8F350B}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
+.row.two{grid-template-columns:repeat(2,minmax(0,260px))}
+figure{margin:0}figure img{width:100%;display:block;background:#E9EEF0;border-radius:6px;padding:8px}
+figcaption{font-size:14px;line-height:1.4;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid #D3DBDE}
+kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font-size:14px;background:#F3F6F7}
+@media(max-width:560px){.row{gap:8px}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<header><div><h1>User guide</h1><p>Make a Voronoi pattern in the size you need, inside any outline, and save it for cutting, milling, printing or drawing.</p><a href="./" id="back">Open the editor</a><a href="https://github.com/WebSVG/voronoi">Source code</a><a href="https://github.com/WebSVG/voronoi/discussions">Ask a question</a><a href="https://www.homesmartmesh.com/3dprinting/voronoi-shapes/">Printed examples</a></div></header>
+<main>
+<h2>From start to file</h2>
+<ol>
+<li>Set the width and height under <b>Size</b>, or drag the round handles on the drawing.</li>
+<li>Pick an <b>Outline</b>, or import your own.</li>
+<li>Choose under <b>Make</b> what you need: a frame, loose pieces or lines.</li>
+<li>Adjust <b>Cells</b> and <b>Bars</b>, or click a picture under <b>Try next</b>.</li>
+<li>Click <b>Save SVG</b> or <b>Save DXF</b>.</li>
+</ol>
+<p>The shortcuts on the edge of the panel jump to a section. The keys <kbd>1</kbd> to <kbd>7</kbd> do the same. A click on the title of a section closes or opens it. Your last design is still there when you come back in the same browser.</p>
+
+<h2>Frame, pieces or lines</h2>
+<div class="row">
+<figure><img src="guide/frame.svg" alt="A frame with rounded openings"><figcaption><b>Frame:</b> one part with openings.</figcaption></figure>
+<figure><img src="guide/pieces.svg" alt="Coloured loose pieces"><figcaption><b>Pieces:</b> loose cells with a gap. The SVG keeps their colours.</figcaption></figure>
+<figure><img src="guide/lines.svg" alt="Single lines between cells"><figcaption><b>Lines:</b> one single cut between cells, so nothing is cut twice.</figcaption></figure>
+</div>
+
+<h2>Size</h2>
+<p>All sizes are real sizes. The unit only changes how they are shown, so you can switch between mm, cm and inch at any time. With <b>Keep proportions</b> checked, width and height change together.</p>
+
+<h2>Your own outline</h2>
+<p>Click <b>Import</b> or drop an SVG file on the page. The editor takes the size from the file and reads groups, moved or turned shapes, circles, boxes and paths. A shape inside another one becomes a hole. If the file has several shapes, you can click each one to leave it out or bring it back.</p>
+<p>Text has to be converted to paths in your drawing program first. Linked copies and pictures inside the file are left out.</p>
+
+<h2>Cells</h2>
+<div class="row two">
+<figure><img src="guide/even0.svg" alt="Irregular cells with their centres"><figcaption><b>Evenness 0:</b> very irregular.</figcaption></figure>
+<figure><img src="guide/even10.svg" alt="Regular cells with their centres"><figcaption><b>Evenness 10:</b> cells of similar size.</figcaption></figure>
+</div>
+<p><b>New pattern</b> places the cells again. <b>Smaller cells at</b> chooses where the pattern gets finer, and <b>Difference</b> sets how strong that is.</p>
+<div class="row two">
+<figure><img src="guide/centre.svg" alt="Small cells in the centre"><figcaption>Smaller cells at the centre.</figcaption></figure>
+<figure><img src="guide/left.svg" alt="Small cells at the left"><figcaption>Smaller cells at the left.</figcaption></figure>
+</div>
+<p>With <b>Use a picture</b>, dark areas of your picture get smaller cells. The picture is stretched over the whole pattern and never leaves your computer.</p>
+
+<h2>Change single cells</h2>
+<p>Choose <b>Move</b>, <b>Add</b> or <b>Remove</b> above the drawing, then click or drag a cell. Cells you changed stay in place when you change their number. A new pattern, another outline or another evenness places all cells again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back a step.</p>
+<p>Turn the mouse wheel to zoom, and drag beside the pattern to move the view. <b>Fit</b> shows everything again.</p>
+
+<h2>Bars and corners</h2>
+<p><b>Bar width</b> is the material between two cells, and <b>Outer rim</b> is the material along the outline and around holes. Very small leftover openings at the edge of a frame are filled in.</p>
+<div class="row">
+<figure><img src="guide/round0.svg" alt="Cells with sharp corners"><figcaption>Roundness 0</figcaption></figure>
+<figure><img src="guide/round50.svg" alt="Cells with rounded corners"><figcaption>Roundness 50</figcaption></figure>
+<figure><img src="guide/round100.svg" alt="Very round cells"><figcaption>Roundness 100</figcaption></figure>
+</div>
+
+<h2>Files and links</h2>
+<ul>
+<li><b>SVG</b> states the size in mm and uses 96 units per inch, which is what many programs assume.</li>
+<li><b>DXF</b> is always in mm. If your program asks for a unit, choose mm.</li>
+<li><b>Copy link</b> puts the whole design into a link. Designs with a picture or a very detailed outline are too large for that.</li>
+<li><b>Save design</b>, under <b>More</b>, saves everything to a file that you can open again.</li>
+</ul>
+<p>Check one measure in your own program before you cut material.</p>
+
+<h2>More</h2>
+<ul>
+<li><b>Relaxation</b> makes cells more alike, step by step. It also washes out finer areas.</li>
+<li><b>Pattern no.</b> gives the same pattern again for the same settings.</li>
+<li><b>Show cell centres</b> marks the point each cell grew from.</li>
+<li><b>Use effects</b> bends the drawing with displacement and turbulence. CAD programs ignore these effects, so the editor saves a picture (PNG) instead and switches DXF off.</li>
+</ul>
+
+<h2>If you know the classic editor</h2>
+<table>
+<tr><th>Classic editor</th><th>Now</th></tr>
+<tr><td>Seeds, max seeds</td><td>How many</td></tr>
+<tr><td>Samples</td><td>Evenness</td></tr>
+<tr><td>View width and height, unit ratio</td><td>Width, height and unit</td></tr>
+<tr><td>Map, cost against distance</td><td>Use a picture, Difference</td></tr>
+<tr><td>Space between cells</td><td>Bar width</td></tr>
+<tr><td>Edges, quadratic, cubic, min cell edge</td><td>Roundness</td></tr>
+<tr><td>Randomize colors</td><td>Other colours, for pieces</td></tr>
+<tr><td>Export seeds coordinates</td><td>Save design. Old seed files still open with Open design</td></tr>
+<tr><td>Filters</td><td>Use effects, under More</td></tr>
+</table>
+</main>
+</body>
+</html>

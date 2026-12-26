@@ -12,11 +12,11 @@
 <main>
  <div class="bar">
   <h1>Voronoi editor</h1>
+  <nav aria-label="Help"><a href="guide.html" target="_blank">User guide</a><a href="https://github.com/WebSVG/voronoi" target="_blank" rel="noopener">Source code</a></nav>
   <div class="seg" role="group" aria-label="Edit cells on the drawing"><button data-tool="move">Move</button><button data-tool="add">Add</button><button data-tool="remove">Remove</button></div>
   <button class="b" data-do="undo">Undo</button><button class="b" data-do="redo">Redo</button><button class="b" data-do="fit" hidden>Fit</button>
  </div>
- <div id="pic" hidden><span><b>Picture mode.</b> Effects are on. CAD programs ignore them, so CAD export is off.</span><button class="b" data-do="fxoff">Turn effects off</button></div>
- <div id="stage"><svg id="svg" role="img" aria-label="Your Voronoi pattern"></svg></div>
+ <div id="stage"><div id="pic" hidden><span><b>Picture mode.</b> Effects are on. CAD programs ignore them, so CAD export is off.</span><button class="b" data-do="fxoff">Turn effects off</button></div><svg id="svg" role="img" aria-label="Your Voronoi pattern"></svg></div>
  <div id="note" role="status" hidden></div>
 </main>
 <nav id="rail" aria-label="Jump to a section"></nav>

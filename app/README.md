@@ -9,6 +9,7 @@ Plain JavaScript modules, no build step and no server code. Start a web server i
 | `../engine/` | The pattern maths, without a web page. Run its tests with `node --test` in that folder |
 | `design.js` | The settings of a design, and saving and opening designs, links and seeds of the classic editor |
 | `sections.js` | The sections of the panel and their controls |
+| `guide.html` | The user guide. `guide/make.mjs` draws its pictures with the engine |
 | `main.js` | Drawing, panel, shortcuts, files, mouse and keys |
 
 Sizes are always mm inside. Units only change what is shown.

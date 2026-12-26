@@ -1,4 +1,5 @@
 // The sections of the panel. Rare functions sit in the last one, closed at first.
+// Controls that do not apply are greyed out, not hidden, so nothing moves under the mouse.
 import { UNIT, LIM } from './design.js';
 export const show = (mm, unit, extra = 0) => String(+(mm / UNIT[unit].k).toFixed(UNIT[unit].d + extra));
 export const ico = (d, w = 32, h = 28) => `<svg width="${w}" height="${h}" viewBox="0 0 32 28" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -7,20 +8,21 @@ const seg = (k, name, list) => `<div class="seg" role="group" aria-label="${name
 const SHAPES = [['rect', 'Box', 'M3 6H29V22H3Z'], ['round', 'Round', 'M16 4a12 10 0 1 0 .01 0Z'], ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z']];
 const DENSITY = { even: 'even', left: 'small at left', top: 'small at top', centre: 'small at centre', edge: 'small at edge', picture: 'from picture' };
 const LOOK = { frame: 'Frame', pieces: 'Pieces', lines: 'Lines' };
+const check = (k, name) => `<label class="c"><input type="checkbox" id="check-${k}" data-check="${k}">${name}</label>`;
 export const SECTIONS = [
-  { id: 'size', t: 'Size', h: 210, i: 'M4 22V6M4 14H28M28 22V6M8 10L4 14L8 18M24 10L28 14L24 18', sum: (d) => `${show(d.w, d.unit)} × ${show(d.h, d.unit)} ${d.unit}`,
-    b: `<div class="f"><label>Width <input class="n" id="w-n" data-n="w" inputmode="decimal" autocomplete="off"></label><label>Height <input class="n" id="h-n" data-n="h" inputmode="decimal" autocomplete="off"></label></div><div class="f">${seg('unit', 'Units', [['mm', 'mm'], ['cm', 'cm'], ['in', 'inch']])}<button class="b grow" data-flip="lock">Keep proportions</button></div>` },
-  { id: 'outline', t: 'Outline', h: 175, i: 'M4 24V14a12 10 0 0 1 24 0V24Z', sum: (d) => d.shape === 'custom' ? d.custom.name : SHAPES.find((x) => x[0] === d.shape)[1],
+  { id: 'size', t: 'Size', i: 'M4 22V6M4 14H28M28 22V6M8 10L4 14L8 18M24 10L28 14L24 18', sum: (d) => `${show(d.w, d.unit)} × ${show(d.h, d.unit)} ${d.unit}`,
+    b: `<div class="f"><label>Width <input class="n" id="w-n" data-n="w" inputmode="decimal" autocomplete="off"></label><label>Height <input class="n" id="h-n" data-n="h" inputmode="decimal" autocomplete="off"></label></div><div class="f">${seg('unit', 'Units', [['mm', 'mm'], ['cm', 'cm'], ['in', 'inch']])}${check('lock', 'Keep proportions')}</div>` },
+  { id: 'outline', t: 'Outline', i: 'M4 24V14a12 10 0 0 1 24 0V24Z', sum: (d) => d.shape === 'custom' ? d.custom.name : SHAPES.find((x) => x[0] === d.shape)[1],
     b: `<div class="five" role="group" aria-label="Outline">${SHAPES.map(([v, t, p]) => `<button class="t" data-set="shape:${v}">${ico(p)}${t}</button>`).join('')}<button class="t dash" data-do="import" data-custom>${ico('M16 4V18M10 12L16 18L22 12M5 24H27')}Import</button></div><div id="partsbox" hidden><p class="hint">Shapes in your file. Click to leave one out. A shape inside another is a hole.</p><div id="parts"></div></div>` },
-  { id: 'cells', t: 'Cells', h: 130, i: 'M4 4H28V24H4ZM4 13L14 10L18 4M14 10L18 18L28 15M18 18L15 24', sum: (d) => `${d.count}, ${DENSITY[d.density]}`,
+  { id: 'cells', t: 'Cells', i: 'M4 4H28V24H4ZM4 13L14 10L18 4M14 10L18 18L28 15M18 18L15 24', sum: (d) => `${d.count}, ${DENSITY[d.density]}`,
     b: `${row('count', 'How many', 1, 300)}${row('even', 'Evenness')}<button class="b" data-do="shuffle">New pattern</button><h3>Smaller cells at</h3>${seg('density', 'Where cells are smaller', [['even', 'Even'], ['left', 'Left'], ['top', 'Top'], ['centre', 'Centre'], ['edge', 'Edge']])}<div class="f"><button class="b dash grow" data-do="picture" id="bpic">Use a picture</button><canvas id="thumb" hidden></canvas></div><div id="contrastbox">${row('contrast', 'Difference')}</div>` },
-  { id: 'bars', t: 'Bars and corners', r: 'Bars', h: 42, i: 'M5 24V12Q5 5 12 5H27M12 24V15Q12 12 15 12H27', sum: (d) => `${show(d.gap, d.unit)} ${d.unit}`,
-    b: `<p class="hint" id="barsoff" hidden>Not used for lines, which are single cuts.</p><div id="barsbox">${row('gap', 'Bar width', 0.1, 15)}${row('rim', 'Outer rim', 0.1, 30)}${row('round', 'Roundness')}</div>` },
-  { id: 'make', t: 'What you are making', r: 'Make', h: 12, i: 'M4 8L16 3L28 8V20L16 25L4 20ZM4 8L16 13L28 8M16 13V25', sum: (d) => LOOK[d.look],
-    b: `${seg('look', 'What you are making', Object.entries(LOOK))}<p class="hint" id="lookhint"></p><button class="b" data-do="colours" id="bcol">Other colours</button>` },
-  { id: 'next', t: 'Try next', h: 265, i: 'M16 3L19 11L28 14L19 17L16 25L13 17L4 14L13 11Z', sum: () => '6 ideas', b: '<div class="ideas"></div>' },
-  { id: 'rare', t: 'Rarely used', r: 'Rare', h: 200, s: 8, rare: 1, i: 'M7 13v2M16 13v2M25 13v2', sum: (d) => [d.relax ? 'relaxed' : '', d.fx ? 'effects on' : ''].filter(Boolean).join(', '),
-    b: `<h3>Fine tuning</h3>${row('relax', 'Relaxation')}${row('seed', 'Pattern no.')}<button class="b" data-flip="points">Show cell centres</button><h3>Picture effects</h3><p class="hint">For pictures only. Turning this on switches CAD export off.</p><button class="b" data-flip="fx">Use effects</button><div id="fxbox">${row('disp', 'Displacement', 0.5)}${row('turb', 'Turbulence')}</div><h3>Design file</h3><div class="f"><button class="b grow" data-do="saveDesign">Save design</button><button class="b grow" data-do="openDesign">Open design</button></div><p class="hint">Also opens seeds saved by the classic editor, and the classic editor can read the seeds in this file.</p><button class="b" data-do="reset">Start over</button>` }
+  { id: 'bars', t: 'Bars and corners', r: 'Bars', i: 'M5 24V12Q5 5 12 5H27M12 24V15Q12 12 15 12H27', sum: (d) => d.look === 'lines' ? 'not used for lines' : `${show(d.gap, d.unit)} ${d.unit}`,
+    b: `<div id="barsbox">${row('gap', 'Bar width', 0.1, 15)}${row('rim', 'Outer rim', 0.1, 30)}${row('round', 'Roundness')}</div>` },
+  { id: 'make', t: 'What you are making', r: 'Make', i: 'M4 8L16 3L28 8V20L16 25L4 20ZM4 8L16 13L28 8M16 13V25', sum: (d) => LOOK[d.look],
+    b: `${seg('look', 'What you are making', Object.entries(LOOK))}<p class="hint two" id="lookhint"></p><button class="b" data-do="colours" id="bcol">Other colours</button>` },
+  { id: 'next', t: 'Try next', i: 'M16 3L19 11L28 14L19 17L16 25L13 17L4 14L13 11Z', sum: () => '6 ideas', b: '<div class="ideas"></div>' },
+  { id: 'rare', t: 'More', rare: 1, i: 'M7 13v2M16 13v2M25 13v2', sum: (d) => [d.relax ? 'relaxed' : '', d.fx ? 'effects on' : ''].filter(Boolean).join(', '),
+    b: `<h3>Fine tuning</h3>${row('relax', 'Relaxation')}${row('seed', 'Pattern no.')}${check('points', 'Show cell centres')}<h3>Picture effects</h3>${check('fx', 'Use effects')}<p class="hint">For pictures only. This switches CAD export off.</p><div id="fxbox">${row('disp', 'Displacement', 0.5)}${row('turb', 'Turbulence')}</div><h3>Design file</h3><div class="f"><button class="b grow" data-do="saveDesign">Save design</button><button class="b grow" data-do="openDesign">Open design</button></div><p class="hint">Also opens seeds saved by the classic editor, and the classic editor can read the seeds in this file.</p><button class="b" data-do="reset">Start over</button>` }
 ];
 export const HINTS = { frame: 'One part with openings, to cut, mill or print.', pieces: 'Loose pieces with a gap between them. The file keeps the colours.', lines: 'One single cut between cells, so nothing is cut twice.' };
 export const nextShape = (v) => SHAPES[(SHAPES.findIndex((x) => x[0] === v) + 1) % SHAPES.length][0];

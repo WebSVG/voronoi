@@ -45,11 +45,11 @@ const draw = () => {
 };
 
 // ---- panel ----
-const LEN = new Set(['w', 'h', 'gap', 'rim', 'disp']), tint = (x) => `--h:${x.h};--s:${x.s ?? 55}%`;
+const LEN = new Set(['w', 'h', 'gap', 'rim', 'disp']), shade = SECTIONS.map((x, i) => i % 2 ? 'odd' : 'even'); // two shades take turns, shared by a section and its shortcut
 const closed = new Set(store.get('closed') || ['rare']);
-panel.innerHTML = SECTIONS.map((x) => `<section class="sec" id="sec-${x.id}" data-sec="${x.id}" style="${tint(x)}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
-rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${x.rare ? 'last' : ''}" style="${tint(x)}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22)}${x.r || x.t}</button>`).join('');
-links.innerHTML = SECTIONS.map((x) => `<path id="link-${x.id}" data-sec="${x.id}" style="${tint(x)}"/>`).join('');
+panel.innerHTML = SECTIONS.map((x, i) => `<section class="sec ${shade[i]}" id="sec-${x.id}" data-sec="${x.id}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
+rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${shade[i]}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22)}${x.r || x.t}</button>`).join('');
+links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade[i]}" data-sec="${x.id}"/>`).join('');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const open = (id, on) => { $('bd-' + id).hidden = !on; $('hd-' + id).setAttribute('aria-expanded', on); closed[on ? 'delete' : 'add'](id); store.set('closed', [...closed]); };
 const reveal = (id, toTop) => { // show all of a section, or its title at the top
@@ -69,17 +69,18 @@ const track = () => {
     if (x.id === 'next' && seen > 0.02) ideasSoon();
   }
 };
+const grey = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; };
 const sync = () => {
   all('[data-k]').forEach((e) => { e.value = d[e.dataset.k]; });
   all('[data-n]').forEach((e) => { const k = e.dataset.n; if (document.activeElement !== e) { e.value = LEN.has(k) ? show(d[k], d.unit) : d[k]; e.classList.remove('bad'); } });
   all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
-  all('[data-flip]').forEach((e) => e.setAttribute('aria-pressed', d[e.dataset.flip]));
+  all('[data-check]').forEach((e) => { e.checked = d[e.dataset.check]; });
   all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  $('contrastbox').hidden = d.density === 'even'; $('fxbox').hidden = !d.fx; $('bcol').hidden = d.look !== 'pieces'; $('lookhint').textContent = HINTS[d.look];
-  $('barsbox').classList.toggle('off', d.look === 'lines'); $('barsbox').inert = d.look === 'lines'; $('barsoff').hidden = d.look !== 'lines';
+  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); $('bcol').disabled = d.look !== 'pieces'; grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look];
+  
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -162,7 +163,7 @@ const DO = {
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
   link: async () => {
-    const t = toLink(d); if (!t) { say('This design is too large for a link. Save it as a design file under Rarely used.'); return; }
+    const t = toLink(d); if (!t) { say('This design is too large for a link. Save it as a design file under More.'); return; }
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
@@ -174,7 +175,6 @@ document.addEventListener('click', (e) => {
   else if (x.j) jump(x.j);
   else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
-  else if (x.flip) { change(x.flip, { [x.flip]: !d[x.flip] }); if (x.flip === 'fx') requestAnimationFrame(() => reveal('rare')); }
   else if (x.tool) { tool = x.tool; draw(); }
   else if (x.part) { const p = parts[x.part], name = d.custom.name; p.on = !p.on; if (!useParts(name)) p.on = true; }
   else if (x.do) DO[x.do]();
@@ -184,7 +184,8 @@ const sized = (k, v) => { // width and height may be tied together
   const other = Math.min(LIM[o][1], Math.max(LIM[o][0], d[o] * v / d[k])); return { [k]: d[k] * other / d[o], [o]: other };
 };
 document.addEventListener('input', (e) => {
-  const { k, n } = e.target.dataset;
+  const { k, n, check: c } = e.target.dataset;
+  if (c) change(c, { [c]: e.target.checked });
   if (k) change(k, { [k]: +e.target.value });
   if (!n) return;
   const t = e.target.value.trim().replace(',', '.'); let v = /^\d*\.?\d+$|^\d+\.$/.test(t) ? parseFloat(t) : NaN; if (LEN.has(n)) v *= UNIT[d.unit].k; else v = Math.round(v);
