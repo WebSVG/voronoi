@@ -1,0 +1,241 @@
+import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
+import { UNIT, LIM, FIRST, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink } from './design.js';
+import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
+
+const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
+const svg = $('svg'), panel = $('panel'), rail = $('rail'), links = $('links');
+const store = { get: (k) => { try { return JSON.parse(localStorage.getItem('voronoi:' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('voronoi:' + k, JSON.stringify(v)); } catch { /* private window or full: work goes on */ } } };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// ---- design, undo and redo ----
+let d, tool = 'move', past = [], future = [], lastKey = null, lastAt = 0, parts = null, frame = 0, saveT, noteT;
+const change = (key, patch) => {
+  const now = Date.now();
+  if (key !== lastKey || now - lastAt > 700) { past.push(d); if (past.length > 100) past.shift(); }
+  lastKey = key; lastAt = now; future = []; d = edit(d, patch); later();
+};
+const load = (next, text) => { if (!next) { say(text || 'This file could not be read.'); return false; } past.push(d); future = []; lastKey = null; parts = null; d = next; zoom = null; later(); return true; };
+const step = (from, to) => { if (!from.length) return; to.push(d); d = from.pop(); lastKey = null; later(); };
+const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); clearTimeout(saveT); saveT = setTimeout(() => store.set('design', d), 400); };
+const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { $('note').hidden = true; }, 6000); };
+
+// ---- drawing ----
+let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null;
+const paint = (n, stroke) => {
+  const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
+  if (n.look === 'frame') return `<path d="${edge}${out.cells.map(cell).join('')}" fill="#24404D" fill-rule="evenodd"/>`;
+  if (n.look === 'lines') return `<path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
+  const c = colour(n); return `<path d="${edge}" fill="#fff" stroke="#A9B6BB" stroke-width="${stroke / 2}"/>${out.cells.map((p) => `<path fill="${c(p.i)}" fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
+};
+const view = () => {
+  const b = svg.getBoundingClientRect(), bw = Math.max(120, b.width), bh = Math.max(100, b.height), m = 46;
+  const u = Math.max(d.w / Math.max(60, bw - 2 * m), d.h / Math.max(50, bh - 2 * m));
+  if (drag && drag.g) return { ...drag.V, bw, bh, fit: u };
+  return zoom ? { ...zoom, bw, bh, fit: u } : { u, x: -(bw * u - d.w) / 2, y: -(bh * u - d.h) / 2, bw, bh, fit: u };
+};
+const draw = () => {
+  V = view(); const k = V.u, dot = d.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
+  svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
+  svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
+  <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(d, 1.4 * k)}</g>
+  ${d.points || tool !== 'move' ? `<path d="${dot}" stroke="#fff" stroke-width="${9 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#B4430F" stroke-width="${6 * k}" stroke-linecap="round"/>` : ''}
+  <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
+  <g fill="#fff" stroke="#B4430F" stroke-width="${2 * k}">${[['x', d.w + 14 * k, d.h / 2, 'ew'], ['y', d.w / 2, d.h + 14 * k, 'ns'], ['xy', d.w + 14 * k, d.h + 14 * k, 'nwse']].map(([g, x, y, c]) => `<circle data-g="${g}" cx="${x}" cy="${y}" r="${7 * k}" style="cursor:${c}-resize"/>`).join('')}</g>`;
+  sync();
+};
+
+// ---- panel ----
+const LEN = new Set(['w', 'h', 'gap', 'rim', 'disp']), tint = (x) => `--h:${x.h};--s:${x.s ?? 55}%`;
+const closed = new Set(store.get('closed') || ['rare']);
+panel.innerHTML = SECTIONS.map((x) => `<section class="sec" id="sec-${x.id}" data-sec="${x.id}" style="${tint(x)}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
+rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${x.rare ? 'last' : ''}" style="${tint(x)}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22)}${x.r || x.t}</button>`).join('');
+links.innerHTML = SECTIONS.map((x) => `<path id="link-${x.id}" data-sec="${x.id}" style="${tint(x)}"/>`).join('');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const open = (id, on) => { $('bd-' + id).hidden = !on; $('hd-' + id).setAttribute('aria-expanded', on); closed[on ? 'delete' : 'add'](id); store.set('closed', [...closed]); };
+const reveal = (id, toTop) => { // show all of a section, or its title at the top
+  const e = $('sec-' + id), top = e.offsetTop, end = top + e.offsetHeight;
+  const y = toTop || e.offsetHeight > panel.clientHeight || top < panel.scrollTop ? top : end > panel.scrollTop + panel.clientHeight ? end - panel.clientHeight : null;
+  if (y !== null) panel.scrollTo({ top: y, behavior: calm.matches ? 'auto' : 'smooth' });
+};
+const jump = (id) => { open(id, true); reveal(id, true); const e = $('sec-' + id); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); track(); };
+// light up the shortcuts of the sections on screen and draw a band from each section to its shortcut
+const track = () => {
+  const a = panel.scrollTop, z = a + panel.clientHeight, top = links.getBoundingClientRect().top, w = links.clientWidth;
+  for (const x of SECTIONS) {
+    const e = $('sec-' + x.id), b = $('rail-' + x.id), y0 = Math.max(a, e.offsetTop) - a, y1 = Math.min(z, e.offsetTop + e.offsetHeight - 3) - a, seen = Math.max(0, y1 - y0) / Math.min(e.offsetHeight, panel.clientHeight);
+    b.style.setProperty('--v', seen > 0.02 ? 0.25 + 0.75 * seen : 0); b.classList.toggle('in', seen > 0.5);
+    const r = b.getBoundingClientRect(), t0 = r.top - top, t1 = r.bottom - top, m = w / 2;
+    $('link-' + x.id).setAttribute('d', seen > 0.02 && w ? `M0 ${y0}C${m} ${y0} ${m} ${t0} ${w} ${t0}V${t1}C${m} ${t1} ${m} ${y1} 0 ${y1}Z` : '');
+    if (x.id === 'next' && seen > 0.02) ideasSoon();
+  }
+};
+const sync = () => {
+  all('[data-k]').forEach((e) => { e.value = d[e.dataset.k]; });
+  all('[data-n]').forEach((e) => { const k = e.dataset.n; if (document.activeElement !== e) { e.value = LEN.has(k) ? show(d[k], d.unit) : d[k]; e.classList.remove('bad'); } });
+  all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
+  all('[data-flip]').forEach((e) => e.setAttribute('aria-pressed', d[e.dataset.flip]));
+  all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
+  document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
+  SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
+  document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
+  $('contrastbox').hidden = d.density === 'even'; $('fxbox').hidden = !d.fx; $('bcol').hidden = d.look !== 'pieces'; $('lookhint').textContent = HINTS[d.look];
+  $('barsbox').classList.toggle('off', d.look === 'lines'); $('barsbox').inert = d.look === 'lines'; $('barsoff').hidden = d.look !== 'lines';
+  $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
+  $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
+  thumb(); drawParts(); track();
+};
+let thumbFor = null;
+const thumb = () => {
+  const c = $('thumb'), p = d.density === 'picture' ? d.picture : null; c.hidden = !p; if (!p || p === thumbFor) return; thumbFor = p;
+  c.width = p.w; c.height = p.h; const g = c.getContext('2d'), im = g.createImageData(p.w, p.h); p.data.forEach((v, i) => im.data.set([v, v, v, 255], i * 4)); g.putImageData(im, 0, 0);
+};
+
+// ---- Try next ----
+let ideaFor = null, ideaList = [], ideaT = 0, ideaRun = 0;
+const ideasSoon = () => { if (ideaFor === d) return; clearTimeout(ideaT); ideaT = setTimeout(ideas, 220); };
+const ideas = () => {
+  if (ideaFor === d) return; ideaFor = d; const run = ++ideaRun, from = d, box = document.querySelector('.ideas');
+  const around = ['even', 'centre', 'left', 'edge', 'top'];
+  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : [d.round > 50 ? 'Sharp corners' : 'Round corners', { round: d.round > 50 ? 0 : 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
+  if (box.childElementCount !== 6) box.innerHTML = ideaList.map((_, i) => `<button data-i="${i}"></button>`).join('');
+  const one = (i) => { if (run !== ideaRun || i > 5) return; const [t, p] = ideaList[i], n = edit(from, p); ideaList[i][2] = n; box.children[i].innerHTML = `<svg viewBox="0 0 ${n.w} ${n.h}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 90)}</svg>${t}`; setTimeout(one, 0, i + 1); };
+  one(0);
+};
+
+// ---- files ----
+const file = $('file'); let onFile = null;
+const pick = (accept, f) => { file.accept = accept; file.value = ''; onFile = f; file.click(); };
+file.addEventListener('change', () => { if (file.files[0] && onFile) onFile(file.files[0]); });
+// bars that suit the size of the cells, for outlines much smaller or larger than the current one
+const fitBars = (j, w, h) => { const c = Math.sqrt(regionArea(j.rings) * w * h / d.count), r1 = (v) => Math.max(0.1, Math.round(v * 10) / 10); return d.gap > c * 0.25 || d.gap < c * 0.05 ? { gap: r1(c * 0.15), rim: r1(c * 0.2) } : {}; };
+const useParts = (name, fresh = false) => {
+  const j = joinParts(parts.filter((p) => p.on)); if (!j) { say('Keep at least one shape.'); return false; }
+  const size = { w: Math.min(LIM.w[1], Math.max(LIM.w[0], j.w)), h: Math.min(LIM.h[1], Math.max(LIM.h[0], j.h)) };
+  change('import' + Date.now(), { shape: 'custom', custom: { name, rings: j.rings }, lock: true, ...size, ...(fresh ? fitBars(j, size.w, size.h) : {}) }); parts.owner = d.custom; zoom = null; return true;
+};
+const openSvg = async (f) => {
+  try {
+    const r = readSvg(await f.text());
+    if (!r.parts.length) { say(r.ignored.includes('text') ? 'This file only has text. Convert the text to paths first, then import it again.' : 'No closed shape was found in this file.'); return; }
+    parts = r.parts.map((p) => ({ ...p, on: true }));
+    if (useParts(f.name.replace(/\.svg$/i, ''), true) && r.ignored.length) say(`Imported. Left out: ${r.ignored.map((x) => ({ text: 'text', use: 'linked copies', image: 'pictures' })[x]).join(', ')}.`);
+  } catch (e) { console.error(e); say('This SVG file could not be read.'); }
+};
+let partsFor = null;
+const drawParts = () => {
+  const mine = parts && parts.owner === d.custom && d.shape === 'custom' && parts.length > 1; $('partsbox').hidden = !mine; if (!mine || partsFor === d.custom) return; partsFor = d.custom;
+  const b = bounds(parts.flatMap((p) => p.region));
+  $('parts').innerHTML = parts.map((p, i) => `<button class="t" data-part="${i}" aria-pressed="${p.on}" title="${esc(p.name)}" aria-label="${esc(p.name)}"><svg viewBox="${b.x0} ${b.y0} ${b.w} ${b.h}"><path fill="currentColor" fill-rule="evenodd" d="${p.region.map((r) => ringPath(r)).join('')}"/></svg></button>`).join('');
+};
+const openPicture = async (f) => {
+  try {
+    const im = await createImageBitmap(f), k = Math.min(1, 160 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    const px = g.getImageData(0, 0, c.width, c.height).data, data = Array.from({ length: c.width * c.height }, (_, i) => Math.round(px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114));
+    change('picture' + Date.now(), { density: 'picture', picture: { w: c.width, h: c.height, data } }); say('Dark areas of the picture now get smaller cells.');
+  } catch { say('This picture could not be read.'); }
+};
+const openDesign = async (f) => { let n = null; try { n = fromFile(await f.text()); } catch { /* told below */ } load(n, 'This is not a saved design or seeds file.'); };
+const openAny = (f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml' ? openSvg(f) : f.type.startsWith('image/') ? openPicture(f) : openDesign(f);
+let deep = 0;
+addEventListener('dragenter', (e) => { if ([...e.dataTransfer.types].includes('Files')) { deep++; $('drop').hidden = false; } });
+addEventListener('dragleave', () => { deep = Math.max(0, deep - 1); if (!deep) $('drop').hidden = true; });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden = true; if (e.dataTransfer.files[0]) openAny(e.dataTransfer.files[0]); });
+
+// a host page may bring its own way to save a file
+const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
+const fileName = (ext) => `voronoi-${show(d.w, d.unit)}x${show(d.h, d.unit)}${d.unit}.${ext}`;
+const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), ...extra });
+const savePicture = async () => {
+  const pad = d.disp + 2, text = svgText({ effects: { disp: d.disp, turb: d.turb / 1000 }, pad }), im = new Image(), url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  try {
+    im.src = url; await im.decode(); const k = 2400 / Math.max(d.w, d.h), c = document.createElement('canvas'); c.width = Math.round((d.w + 2 * pad) * k); c.height = Math.round((d.h + 2 * pad) * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    save(fileName('png'), await new Promise((ok) => c.toBlob(ok, 'image/png')));
+  } catch (e) { console.error(e); say('The picture could not be made.'); } finally { URL.revokeObjectURL(url); }
+};
+
+// ---- buttons, fields and keys ----
+const DO = {
+  undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
+  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), fxoff: () => change('fx', { fx: false }),
+  svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
+  dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
+  link: async () => {
+    const t = toLink(d); if (!t) { say('This design is too large for a link. Save it as a design file under Rarely used.'); return; }
+    try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
+  },
+  import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(check({}))
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+  if (x.t) { const on = $('bd-' + x.t).hidden; open(x.t, on); if (on) reveal(x.t); track(); }
+  else if (x.j) jump(x.j);
+  else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }
+  else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
+  else if (x.flip) { change(x.flip, { [x.flip]: !d[x.flip] }); if (x.flip === 'fx') requestAnimationFrame(() => reveal('rare')); }
+  else if (x.tool) { tool = x.tool; draw(); }
+  else if (x.part) { const p = parts[x.part], name = d.custom.name; p.on = !p.on; if (!useParts(name)) p.on = true; }
+  else if (x.do) DO[x.do]();
+});
+const sized = (k, v) => { // width and height may be tied together
+  v = Math.min(LIM[k][1], Math.max(LIM[k][0], v)); const o = k === 'w' ? 'h' : 'w'; if (!d.lock) return { [k]: v };
+  const other = Math.min(LIM[o][1], Math.max(LIM[o][0], d[o] * v / d[k])); return { [k]: d[k] * other / d[o], [o]: other };
+};
+document.addEventListener('input', (e) => {
+  const { k, n } = e.target.dataset;
+  if (k) change(k, { [k]: +e.target.value });
+  if (!n) return;
+  const t = e.target.value.trim().replace(',', '.'); let v = /^\d*\.?\d+$|^\d+\.$/.test(t) ? parseFloat(t) : NaN; if (LEN.has(n)) v *= UNIT[d.unit].k; else v = Math.round(v);
+  const ok = v >= LIM[n][0] - 1e-9 && v <= LIM[n][1] + 1e-9; e.target.classList.toggle('bad', !ok);
+  if (ok) change(n, n === 'w' || n === 'h' ? sized(n, v) : { [n]: v });
+});
+document.addEventListener('focusout', () => setTimeout(sync));
+document.addEventListener('keydown', (e) => {
+  const typing = e.target instanceof Element && e.target.matches('.n');
+  if (typing) { if (e.key === 'Enter') e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? DO.redo() : DO.undo(); } return; }
+  if (!e.altKey && SECTIONS[+e.key - 1]) jump(SECTIONS[+e.key - 1].id);
+});
+for (const box of [panel, rail]) for (const [ev, on] of [['pointerover', true], ['pointerout', false]]) box.addEventListener(ev, (e) => { const s = e.target.closest('[data-sec]'); if (s) all(`[data-sec=${s.dataset.sec}]`).forEach((x) => x.classList.toggle('hot', on)); });
+panel.addEventListener('scroll', track); rail.addEventListener('scroll', track);
+const sizes = new ResizeObserver(track); all('.sec').forEach((e) => sizes.observe(e));
+const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observe($('stage'));
+
+// ---- mouse and touch on the drawing ----
+const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
+svg.addEventListener('pointerdown', (e) => {
+  if (drag || (e.button && e.button !== 1)) return;
+  const p = at(e), g = e.target.dataset && e.target.dataset.g, hold = (x) => { drag = x; svg.setPointerCapture(e.pointerId); };
+  if (g) { hold({ g, p, w: d.w, h: d.h, V }); return; }
+  if (e.button === 1 || !inside(p, region(d))) { e.preventDefault(); hold({ pan: [e.clientX, e.clientY], V }); return; }
+  if (tool === 'add') { if (d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
+  let i = 0, bd = Infinity; d.pts.forEach((q, j) => { const l = Math.hypot(q[0] * d.w - p[0], q[1] * d.h - p[1]); if (l < bd) { bd = l; i = j; } });
+  if (tool === 'remove') { if (d.pts.length > LIM.count[0]) { const pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
+  hold({ i, off: [d.pts[i][0] * d.w - p[0], d.pts[i][1] * d.h - p[1]], key: 'pt' + Date.now() });
+});
+svg.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (drag.pan) { zoom = { u: drag.V.u, x: drag.V.x - (e.clientX - drag.pan[0]) * drag.V.u, y: drag.V.y - (e.clientY - drag.pan[1]) * drag.V.u }; later(); return; }
+  const p = at(e);
+  if (drag.g) {
+    const q = { mm: 1, cm: 1, in: 25.4 / 16 }[d.unit], r = (x) => Math.max(LIM.w[0], Math.min(LIM.w[1], Math.round(x / q) * q)), w = r(drag.w + p[0] - drag.p[0]), h = r(drag.h + p[1] - drag.p[1]);
+    if (d.lock) { const k = drag.g === 'y' ? h / drag.h : w / drag.w; change('drag', { w: drag.w * k, h: drag.h * k }); } else change('drag', drag.g === 'x' ? { w } : drag.g === 'y' ? { h } : { w, h });
+    lastAt = Infinity; // the whole drag is one undo step
+  } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
+});
+const drop = () => { if (!drag) return; drag = null; lastKey = null; lastAt = 0; later(); };
+svg.addEventListener('pointerup', drop); svg.addEventListener('pointercancel', drop);
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault(); if (drag) return; const p = at(e), u = Math.min(V.fit * 1.5, Math.max(V.fit / 40, V.u * Math.exp(e.deltaY * 0.0015)));
+  zoom = Math.abs(u / V.fit - 1) < 0.03 ? null : { u, x: p[0] - (p[0] - V.x) * u / V.u, y: p[1] - (p[1] - V.y) * u / V.u }; V = view(); later();
+}, { passive: false });
+
+// ---- start: a link first, then the last design, then a fresh one ----
+const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.slice(3)) : null;
+addEventListener('hashchange', () => { const n = linked(); if (n) load(n); });
+if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
+const saved = store.get('design');
+d = linked() || (saved && check(saved)) || check({ ...FIRST });
+draw();

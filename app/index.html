@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voronoi editor</title>
+<meta name="description" content="Free Voronoi pattern editor for laser cutting, CNC, 3D printing and drawing. Any outline, real sizes, SVG and DXF.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+ <div class="bar">
+  <h1>Voronoi editor</h1>
+  <div class="seg" role="group" aria-label="Edit cells on the drawing"><button data-tool="move">Move</button><button data-tool="add">Add</button><button data-tool="remove">Remove</button></div>
+  <button class="b" data-do="undo">Undo</button><button class="b" data-do="redo">Redo</button><button class="b" data-do="fit" hidden>Fit</button>
+ </div>
+ <div id="pic" hidden><span><b>Picture mode.</b> Effects are on. CAD programs ignore them, so CAD export is off.</span><button class="b" data-do="fxoff">Turn effects off</button></div>
+ <div id="stage"><svg id="svg" role="img" aria-label="Your Voronoi pattern"></svg></div>
+ <div id="note" role="status" hidden></div>
+</main>
+<nav id="rail" aria-label="Jump to a section"></nav>
+<aside aria-label="Controls">
+ <div id="panel"></div>
+ <svg id="links" aria-hidden="true"></svg>
+ <div id="save"><button class="b go" data-do="svg" id="bsvg">Save SVG</button><button class="b" data-do="dxf" id="bdxf">Save DXF</button><button class="b" data-do="link">Copy link</button></div>
+</aside>
+<div id="drop" hidden>Drop an SVG outline, a picture or a saved design</div>
+<input type="file" id="file" hidden>
+<script type="module" src="main.js"></script>
+</body>
+</html>
