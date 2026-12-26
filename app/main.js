@@ -24,7 +24,7 @@ const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearT
 let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null;
 const paint = (n, stroke) => {
   const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
-  if (n.look === 'frame') return `<path d="${edge}${out.cells.map(cell).join('')}" fill="#24404D" fill-rule="evenodd"/>`;
+  if (n.look === 'frame') return `<path d="${edge}${out.cells.map(cell).join('')}" style="fill:var(--art)" fill-rule="evenodd"/>`;
   if (n.look === 'lines') return `<path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
   const c = colour(n); return `<path d="${edge}" fill="#fff" stroke="#A9B6BB" stroke-width="${stroke / 2}"/>${out.cells.map((p) => `<path fill="${c(p.i)}" fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
 };
@@ -42,8 +42,8 @@ const draw = () => {
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(d, 1.4 * k)}</g>
-  ${d.borders && d.look !== 'lines' ? `<path d="${borders(d)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(d)}" fill="none" stroke="#B4430F" stroke-width="${1.4 * k}"/>` : ''}
-  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#fff" stroke-width="${9 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#B4430F" stroke-width="${6 * k}" stroke-linecap="round"/>` : ''}
+  ${d.borders && d.look !== 'lines' ? `<path d="${borders(d)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(d)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
+  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#fff" stroke-width="${9 * k}" stroke-linecap="round"/><path d="${dot}" style="stroke:var(--go)" stroke-width="${6 * k}" stroke-linecap="round"/>` : ''}
   <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
   ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
   sync();

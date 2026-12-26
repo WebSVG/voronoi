@@ -6,7 +6,7 @@ import { ringPath, toPath } from '../../engine/index.js';
 
 const BASE = { w: 120, h: 80, count: 14, gap: 3.5, rim: 4, seed: 3 };
 const short = (s) => s.replace(/\d+\.\d+/g, (v) => String(+(+v).toFixed(1))); // 0.1 mm is finer than the screen
-const circles = (d, r = 1.7) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#B4430F"/>`).join('');
+const circles = (d, r = 1.7) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#1B5E8C"/>`).join('');
 const draw = (o, dots = false) => {
   const d = check({ ...BASE, ...o }), out = work(d), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
   const b = d.look === 'frame' ? `<path fill="#24404D" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`
@@ -38,7 +38,7 @@ const flower = { name: 'Flower', rings: [ring(160, (a) => 0.42 + 0.08 * Math.cos
 const FILMS = {
   resize: film(steps(16, (t) => {
     const w = Math.round(mix(80, 170, ease(t))), h = 64, x = w + 5;
-    return `<text x="${w / 2}" y="10" font-family="Segoe UI,system-ui,sans-serif" font-size="9" text-anchor="middle" fill="#54636B">${w} mm</text><g transform="translate(0 16)">${draw({ w, h, pts })}<rect x="${x}" y="${h / 2 - 7}" width="2.6" height="14" rx="1.3" fill="#B4430F"/>${mouse(x + 1, h / 2)}</g>`;
+    return `<text x="${w / 2}" y="10" font-family="Segoe UI,system-ui,sans-serif" font-size="9" text-anchor="middle" fill="#54636B">${w} mm</text><g transform="translate(0 16)">${draw({ w, h, pts })}<rect x="${x}" y="${h / 2 - 7}" width="2.6" height="14" rx="1.3" fill="#1B5E8C"/>${mouse(x + 1, h / 2)}</g>`;
   }), { seconds: 2.6, back: true, w: 190, h: 82 }),
   outlines: film(['rect', 'round', 'arch', 'leaf'].map((shape) => draw({ shape, count: 24 })), { seconds: 6, still: 2 }),
   import: film([draw({ shape: 'custom', custom: { ...flower, rings: flower.rings.slice(0, 1) }, w: 80, count: 24 }), draw({ shape: 'custom', custom: flower, w: 80, count: 24 })].map((b) => `<g transform="translate(20 0)">${b}</g>`), { seconds: 4 }),
