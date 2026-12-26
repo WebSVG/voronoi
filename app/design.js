@@ -4,7 +4,7 @@ import { outline, mapRings, regionOf, inset, pattern, scatter, random } from '..
 export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d: 3 } };
 export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
 const ONE_OF = { unit: ['mm', 'cm', 'in'], shape: ['rect', 'round', 'arch', 'leaf', 'custom'], density: ['even', 'left', 'top', 'centre', 'edge', 'picture'], look: ['frame', 'pieces', 'lines'] };
-export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 6, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, look: 'frame', colours: 0, seed: 4, relax: 0, points: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
+export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 6, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, look: 'frame', colours: 0, seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
 const PLACING = ['shape', 'custom', 'count', 'even', 'density', 'contrast', 'picture', 'seed', 'relax'];
 
 const mmPts = (d) => d.pts.map(([u, v]) => [u * d.w, v * d.h]);
@@ -39,7 +39,7 @@ export const check = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   for (const k in LIM) { const v = num(raw[k], LIM[k]); if (v !== undefined) d[k] = ['count', 'even', 'relax', 'seed', 'round', 'colours'].includes(k) ? Math.round(v) : v; }
   for (const k in ONE_OF) if (ONE_OF[k].includes(raw[k])) d[k] = raw[k];
-  for (const k of ['lock', 'points', 'fx', 'edited']) if (typeof raw[k] === 'boolean') d[k] = raw[k];
+  for (const k of ['lock', 'centres', 'borders', 'fx', 'edited']) if (typeof raw[k] === 'boolean') d[k] = raw[k];
   const c = raw.custom; if (c && Array.isArray(c.rings) && c.rings.length && c.rings.every((r) => Array.isArray(r) && r.length > 2 && r.every(point))) d.custom = { name: String(c.name || 'Outline').slice(0, 80), rings: c.rings };
   const p = raw.picture; if (p && p.w > 0 && p.h > 0 && p.w * p.h <= 65536 && Array.isArray(p.data) && p.data.length === p.w * p.h && p.data.every(Number.isFinite)) d.picture = { w: p.w, h: p.h, data: p.data };
   if (d.shape === 'custom' && !d.custom) d.shape = 'rect';
@@ -61,7 +61,7 @@ export const fromFile = (text) => {
 };
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 export const toLink = (d) => { // null when the design is too large for a link
-  const o = {}; for (const k in FIRST) if (!['pts', 'custom', 'picture', 'points'].includes(k) && d[k] !== FIRST[k]) o[k] = d[k];
+  const o = {}; for (const k in FIRST) if (!['pts', 'custom', 'picture', 'centres', 'borders'].includes(k) && d[k] !== FIRST[k]) o[k] = d[k];
   if (d.density === 'picture') return null;
   if (d.shape === 'custom') o.custom = { name: d.custom.name, rings: mapRings(d.custom.rings, (p) => p.map(r4)) };
   if (d.edited) o.pts = d.pts.map((p) => p.map(r4));

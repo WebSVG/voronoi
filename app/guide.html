@@ -20,6 +20,7 @@ h2{margin:36px 0 6px;font-size:22px;line-height:1.25}
 p,ul,ol{margin:8px 0;max-width:68ch}
 a{color:#8F350B}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
+.row.one{grid-template-columns:minmax(0,420px)}
 .row.two{grid-template-columns:repeat(2,minmax(0,260px))}
 figure{margin:0}figure img{width:100%;display:block;background:#E9EEF0;border-radius:6px;padding:8px}
 figcaption{font-size:14px;line-height:1.4;margin-top:6px}
@@ -30,7 +31,7 @@ kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font
 </style>
 </head>
 <body>
-<header><div><h1>User guide</h1><p>Make a Voronoi pattern in the size you need, inside any outline, and save it for cutting, milling, printing or drawing.</p><a href="./" id="back">Open the editor</a><a href="https://github.com/WebSVG/voronoi">Source code</a><a href="https://github.com/WebSVG/voronoi/discussions">Ask a question</a><a href="https://homesmartmesh.github.io/3dprinting/voronoi/">Printed examples</a></div></header>
+<header><div><h1>User guide</h1><p>Make a Voronoi pattern in the size you need, inside any outline, and save it for cutting, milling, printing or drawing.</p><a href="./" id="back">Open the editor</a><a href="https://github.com/WebSVG/voronoi">Star on GitHub</a><a href="https://github.com/WebSVG/voronoi/discussions">Ask a question</a><a href="https://homesmartmesh.github.io/3dprinting/voronoi/">Printed examples</a></div></header>
 <main>
 <h2>From start to file</h2>
 <ol>
@@ -50,34 +51,44 @@ kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font
 </div>
 
 <h2>Size</h2>
+<div class="row one">
+<figure><img src="guide/resize.svg" alt="A frame that gets wider and narrower while its bars stay the same"><figcaption>The bars keep their width while the size changes.</figcaption></figure>
+</div>
 <p>All sizes are real sizes. The unit only changes how they are shown, so you can switch between mm, cm and inch at any time. With <b>Keep proportions</b> checked, width and height change together.</p>
 
 <h2>Your own outline</h2>
+<div class="row two">
+<figure><img src="guide/outlines.svg" alt="The same pattern in a box, an ellipse, an arch and a leaf"><figcaption>The four built-in outlines.</figcaption></figure>
+<figure><img src="guide/import.svg" alt="A flower outline, first without and then with a hole"><figcaption>Your own outline. The inner shape becomes a hole.</figcaption></figure>
+</div>
 <p>Click <b>Import</b> or drop an SVG file on the page. The editor takes the size from the file and reads groups, moved or turned shapes, circles, boxes and paths. A shape inside another one becomes a hole. If the file has several shapes, you can click each one to leave it out or bring it back.</p>
 <p>Text has to be converted to paths in your drawing program first. Linked copies and pictures inside the file are left out.</p>
 
 <h2>Cells</h2>
-<div class="row two">
-<figure><img src="guide/even0.svg" alt="Irregular cells with their centres"><figcaption><b>Evenness 0:</b> very irregular.</figcaption></figure>
-<figure><img src="guide/even10.svg" alt="Regular cells with their centres"><figcaption><b>Evenness 10:</b> cells of similar size.</figcaption></figure>
+<div class="row">
+<figure><img src="guide/count.svg" alt="More and more cells"><figcaption><b>How many</b></figcaption></figure>
+<figure><img src="guide/even.svg" alt="Irregular cells that become regular"><figcaption><b>Evenness</b> 0, 5 and 10</figcaption></figure>
+<figure><img src="guide/density.svg" alt="Small cells at the left, centre, edge and top"><figcaption><b>Smaller cells at</b></figcaption></figure>
 </div>
+<p><b>Show</b> marks two things on the drawing: the <b>cell centres</b>, which are the points the cells grow from, and the <b>cell borders</b>, which are the exact lines halfway between two centres. Both are only a help on the screen and are not part of the SVG and DXF files.</p>
 <p><b>New pattern</b> places the cells again. <b>Smaller cells at</b> chooses where the pattern gets finer, and <b>Difference</b> sets how strong that is.</p>
-<div class="row two">
-<figure><img src="guide/centre.svg" alt="Small cells in the centre"><figcaption>Smaller cells at the centre.</figcaption></figure>
-<figure><img src="guide/left.svg" alt="Small cells at the left"><figcaption>Smaller cells at the left.</figcaption></figure>
-</div>
 <p>With <b>Use a picture</b>, dark areas of your picture get smaller cells. The picture is stretched over the whole pattern and never leaves your computer.</p>
 
 <h2>Change single cells</h2>
+<div class="row">
+<figure><img src="guide/move.svg" alt="A cell centre is dragged and the cells around it follow"><figcaption><b>Move</b></figcaption></figure>
+<figure><img src="guide/add.svg" alt="New cells appear at each click"><figcaption><b>Add</b></figcaption></figure>
+<figure><img src="guide/remove.svg" alt="Cells disappear at each click"><figcaption><b>Remove</b></figcaption></figure>
+</div>
 <p>Choose <b>Move</b>, <b>Add</b> or <b>Remove</b> above the drawing, then click or drag a cell. Cells you changed stay in place when you change their number. A new pattern, another outline or another evenness places all cells again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back a step.</p>
 <p>Turn the mouse wheel to zoom, and drag beside the pattern to move the view. <b>Fit</b> shows everything again.</p>
 
 <h2>Bars and corners</h2>
 <p><b>Bar width</b> is the material between two cells, and <b>Outer rim</b> is the material along the outline and around holes. Very small leftover openings at the edge of a frame are filled in.</p>
 <div class="row">
-<figure><img src="guide/round0.svg" alt="Cells with sharp corners"><figcaption>Roundness 0</figcaption></figure>
-<figure><img src="guide/round50.svg" alt="Cells with rounded corners"><figcaption>Roundness 50</figcaption></figure>
-<figure><img src="guide/round100.svg" alt="Very round cells"><figcaption>Roundness 100</figcaption></figure>
+<figure><img src="guide/gap.svg" alt="Bars that get wider and narrower"><figcaption><b>Bar width</b></figcaption></figure>
+<figure><img src="guide/rim.svg" alt="A rim that gets wider and narrower"><figcaption><b>Outer rim</b></figcaption></figure>
+<figure><img src="guide/round.svg" alt="Corners that go from sharp to round"><figcaption><b>Roundness</b> 0 to 100</figcaption></figure>
 </div>
 
 <h2>Files and links</h2>
@@ -90,16 +101,20 @@ kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font
 <p>Check one measure in your own program before you cut material.</p>
 
 <h2>More</h2>
+<div class="row two">
+<figure><img src="guide/relax.svg" alt="Irregular cells that slowly become alike"><figcaption><b>Relaxation</b></figcaption></figure>
+<figure><img src="guide/effects.svg" alt="A frame that gets more and more wavy"><figcaption><b>Effects</b></figcaption></figure>
+</div>
 <ul>
 <li><b>Relaxation</b> makes cells more alike, step by step. It also washes out finer areas.</li>
 <li><b>Pattern no.</b> gives the same pattern again for the same settings.</li>
-<li><b>Show cell centres</b> marks the point each cell grew from.</li>
 <li><b>Use effects</b> bends the drawing with displacement and turbulence. CAD programs ignore these effects, so the editor saves a picture (PNG) instead and switches DXF off.</li>
 </ul>
 
 <h2>If you know the classic editor</h2>
 <table>
 <tr><th>Classic editor</th><th>Now</th></tr>
+<tr><td>View cells, edges, seeds</td><td>Show, at the top of Cells: cell centres and cell borders</td></tr>
 <tr><td>Seeds, max seeds</td><td>How many</td></tr>
 <tr><td>Samples</td><td>Evenness</td></tr>
 <tr><td>View width and height, unit ratio</td><td>Width, height and unit</td></tr>

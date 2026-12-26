@@ -4,14 +4,14 @@ const pic = (name) => new URL(`guide/${name}.svg`, import.meta.url);
 const STAR = 'https://github.com/WebSVG/voronoi';
 // what to light up, title, text, pictures with their captions
 const STEPS = [
-  ['size', 'Set the real size', 'Type the width and height, or drag the small grips beside the drawing. The files you save have this size in mm, cm or inch.'],
-  ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. You can also drop the file on the page. A shape inside another one becomes a hole.'],
-  ['cells', 'Choose the cells', 'Set how many there are and how even they look. Cells can get smaller towards one side, or follow a picture.', [['even0', 'Evenness 0'], ['even10', 'Evenness 10'], ['centre', 'Smaller at centre']]],
-  ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. Undo takes back every step.'],
-  ['bars', 'Adjust bars and corners', 'Bar width is the material between two cells. Outer rim is the material along the outline.', [['round0', 'Roundness 0'], ['round50', 'Roundness 50'], ['round100', 'Roundness 100']]],
+  ['size', 'Set the real size', 'Type the width and height, or drag the small grips beside the drawing. The files you save have this size in mm, cm or inch.', [['resize', 'The bars keep their width while the size changes.']]],
+  ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. You can also drop the file on the page. A shape inside another one becomes a hole.', [['outlines', 'Four outlines'], ['import', 'Your own, with a hole']]],
+  ['cells', 'Choose the cells', 'Set how many there are and how even they look. Cells can get smaller towards one side, or follow a picture. Show or hide their centres and borders at the top.', [['count', 'How many'], ['even', 'Evenness'], ['density', 'Smaller cells']]],
+  ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. Undo takes back every step.', [['move', 'Move'], ['add', 'Add'], ['remove', 'Remove']]],
+  ['bars', 'Adjust bars and corners', 'Bar width is the material between two cells. Outer rim is the material along the outline.', [['gap', 'Bar width'], ['rim', 'Outer rim'], ['round', 'Roundness']]],
   ['make', 'Say what you are making', 'A frame is one part with openings. Pieces are loose cells. Lines are single cuts, so nothing is cut twice.', [['frame', 'Frame'], ['pieces', 'Pieces'], ['lines', 'Lines']]],
   ['next', 'Try an idea', 'Each small picture is your own design with one change. Click it to use it, or undo it later.'],
-  ['rare', 'Find the rest under More', 'Here are relaxation, cell centres and picture effects. You can also save a design and open it again later.'],
+  ['rare', 'Find the rest under More', 'Here are relaxation and picture effects. You can also save a design and open it again later.', [['relax', 'Relaxation'], ['effects', 'Effects']]],
   ['#save', 'Save your file', 'Save SVG or DXF for your cutting, drawing or CAD program. Check one measure there before you cut material.', null, true]
 ];
 
@@ -36,6 +36,7 @@ export function makeTour({ $, open, isOpen, panel }) {
     if (/^\w/.test(sel)) { if (!isOpen(sel)) { open(sel, true); opened = sel; } panel.scrollTo({ top: $('sec-' + sel).offsetTop, behavior: 'instant' }); }
     $('tour-b').innerHTML = `<h2 id="tour-t">${title}</h2><p>${text}</p>${pics ? `<div class="pics">${pics.map(([n, t]) => `<figure><img src="${pic(n)}" alt=""><figcaption>${t}</figcaption></figure>`).join('')}</div>` : ''}${last ? `<p><a href="${new URL('guide.html', import.meta.url)}" target="_blank" rel="noopener">Read the full guide</a> on a page of its own, with more details.</p><p>This editor is free and has no ads. If it helps you, <a href="${STAR}" target="_blank" rel="noopener">give it a star on GitHub</a>, so that others find it.</p>` : ''}`;
     $('tour-n').textContent = `${i + 1} of ${STEPS.length}`; $('tour-p').disabled = !i; $('tour-f').textContent = last ? 'Done' : 'Next';
+    for (const m of $('tour-b').querySelectorAll('img')) m.addEventListener('load', place); // the card grows when a picture arrives
     place();
   };
   const go = (n) => { const i = at + n; if (i >= STEPS.length) box.close(); else if (i >= 0) show(i); };
