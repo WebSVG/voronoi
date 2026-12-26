@@ -1,0 +1,10 @@
+{
+  "name": "@websvg/voronoi-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voronoi patterns inside any outline, in real units. No web page needed.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "node --test" }
+}
