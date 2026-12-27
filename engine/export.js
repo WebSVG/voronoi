@@ -1,4 +1,4 @@
-import { ringPath, toPath, toPoints } from './corners.js';
+import { ringPath, toPath } from './corners.js';
 
 // CAD programs read SVG numbers as 96 per inch, so the numbers follow that and the size is stated in mm as well
 const PX = 96 / 25.4;
@@ -17,16 +17,21 @@ export const toSvg = (out, { w, h, look, colour = () => '#1F5F8B', effects = nul
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="${NS}" width="${r3(W)}mm" height="${r3(H)}mm" viewBox="${r3(-pad * PX)} ${r3(-pad * PX)} ${r3(W * PX)} ${r3(H * PX)}">\n${body}\n</svg>\n`;
 };
 
-/** DXF R12 in millimetres, y upwards, closed polylines on the layers OUTLINE and CELLS, lines on CUTS */
+/** DXF R12 in millimetres, y upwards, closed polylines on the layers OUTLINE and CELLS, lines on CUTS; arcs are true arcs */
 export const toDxf = (out, { h, look }) => {
   const o = [], put = (...v) => { for (let i = 0; i < v.length; i += 2) o.push(v[i], v[i + 1]); }, y = (v) => (h - v).toFixed(4), x = (v) => v.toFixed(4);
-  const poly = (pts, layer) => { put(0, 'POLYLINE', 8, layer, 66, 1, 10, '0.0', 20, '0.0', 30, '0.0', 70, 1); for (const p of pts) put(0, 'VERTEX', 8, layer, 10, x(p[0]), 20, y(p[1]), 30, '0.0'); put(0, 'SEQEND', 8, layer); };
+  const poly = (pts, layer, bulge = []) => { put(0, 'POLYLINE', 8, layer, 66, 1, 10, '0.0', 20, '0.0', 30, '0.0', 70, 1); pts.forEach((p, i) => { put(0, 'VERTEX', 8, layer, 10, x(p[0]), 20, y(p[1]), 30, '0.0'); if (bulge[i]) put(42, bulge[i].toFixed(9)); }); put(0, 'SEQEND', 8, layer); };
+  const shape = (cmds) => { // DXF stores an arc as the tangent of a quarter of its turn; y points up, so the turn changes sign
+    const pts = [], bulge = []; for (const c of cmds) { if (c[0] === 'A') bulge[pts.length - 1] = -Math.tan(c[4] / 4); pts.push(c.slice(-2)); }
+    const a = pts[0], b = pts[pts.length - 1]; if (pts.length > 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) pts.pop(); // the last arc ends at the start
+    poly(pts, 'CELLS', bulge);
+  };
   put(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 4, 9, '$MEASUREMENT', 70, 1, 0, 'ENDSEC');
   put(0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 70, 3);
   for (const [n, c] of [['OUTLINE', 7], ['CELLS', 5], ['CUTS', 1]]) put(0, 'LAYER', 2, n, 70, 0, 62, c, 6, 'CONTINUOUS');
   put(0, 'ENDTAB', 0, 'ENDSEC', 0, 'SECTION', 2, 'ENTITIES');
   if (look !== 'pieces') for (const r of out.region) poly(r, 'OUTLINE');
-  for (const c of out.cells) for (const p of c.paths) poly(toPoints(p), 'CELLS');
+  for (const c of out.cells) for (const p of c.paths) shape(p);
   for (const [a, b] of out.lines) put(0, 'LINE', 8, 'CUTS', 10, x(a[0]), 20, y(a[1]), 30, '0.0', 11, x(b[0]), 21, y(b[1]), 31, '0.0');
   put(0, 'ENDSEC', 0, 'EOF');
   return o.join('\r\n') + '\r\n';

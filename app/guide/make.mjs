@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { check, work, colour } from '../design.js';
 import { ringPath, toPath } from '../../engine/index.js';
 
-const BASE = { w: 120, h: 80, count: 14, gap: 3.5, rim: 4, seed: 3 };
+const BASE = { w: 120, h: 80, count: 14, even: 6, gap: 3.5, rim: 4, seed: 3 };
 const short = (s) => s.replace(/\d+\.\d+/g, (v) => String(+(+v).toFixed(1))); // 0.1 mm is finer than the screen
 const circles = (d, r = 1.4) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#1F7BFD" stroke="#000" stroke-width="1"/>`).join('');
 const draw = (o, dots = false) => {
@@ -54,6 +54,7 @@ const FILMS = {
   gap: film(steps(12, (t) => draw({ ...bars, gap: mix(1, 9, t) })), { seconds: 1.8, back: true, still: 6 }),
   rim: film(steps(12, (t) => draw({ ...bars, rim: mix(1, 13, t) })), { seconds: 1.8, back: true, still: 6 }),
   round: film(steps(12, (t) => draw({ ...bars, round: Math.round(100 * t) })), { seconds: 1.8, back: true, still: 6 }),
+  tool: film([0, 5, 10, 16].map((tool) => draw({ ...bars, round: 0, tool })), { seconds: 5 }),
   relax: film([0, 1, 2, 3, 4, 6, 8, 11, 15, 20].map((relax) => draw({ relax, even: 0, count: 26 }, true)), { seconds: 2.4, back: true }),
   effects: film(steps(12, (t) => `<filter id="d${Math.round(11 * t)}" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency=".03" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${(9 * t).toFixed(1)}" xChannelSelector="R" yChannelSelector="G"/></filter><g filter="url(#d${Math.round(11 * t)})">${draw({ ...bars, w: 108, h: 70 })}</g>`), { seconds: 2, back: true })
 };

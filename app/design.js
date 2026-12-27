@@ -2,9 +2,9 @@
 import { outline, mapRings, regionOf, inset, pattern, scatter, random } from '../engine/index.js';
 
 export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d: 3 } };
-export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
+export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], tool: [0, 50], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
 const ONE_OF = { unit: ['mm', 'cm', 'in'], shape: ['rect', 'round', 'arch', 'leaf', 'custom'], density: ['even', 'left', 'top', 'centre', 'edge', 'picture'], look: ['frame', 'pieces', 'lines'] };
-export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 6, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, look: 'pieces', colours: 0, tint: '#d3cfdd', seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
+export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 1, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, tool: 0, look: 'pieces', colours: 0, tint: '#d3cfdd', seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
 const PLACING = ['shape', 'custom', 'count', 'even', 'density', 'contrast', 'picture', 'seed', 'relax'];
 
 const mmPts = (d) => d.pts.map(([u, v]) => [u * d.w, v * d.h]);
@@ -25,7 +25,7 @@ const memo = (f, size = 1) => { const old = []; return (...k) => { const hit = o
 const regionMemo = memo((shape, custom, w, h) => regionOf({ shape, custom, w, h }), 4);
 const innerMemo = memo((r, rim) => inset(r, rim), 4);
 export const region = (d) => regionMemo(d.shape, d.shape === 'custom' ? d.custom : null, d.w, d.h);
-export const work = (d) => pattern(d, region(d), d.look === 'lines' ? null : innerMemo(region(d), d.rim));
+export const work = memo((d) => pattern(d, region(d), d.look === 'lines' ? null : innerMemo(region(d), d.rim)), 3);
 
 const hex = (h, s, l) => '#' + [0, 8, 4].map((n) => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
 // one colour for all pieces, or a new random set for each number above 0
@@ -62,13 +62,13 @@ export const fromFile = (text) => {
 };
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 export const toLink = (d) => { // null when the design is too large for a link
-  const o = {}; for (const k in FIRST) if (!['pts', 'custom', 'picture', 'centres', 'borders'].includes(k) && (d[k] !== FIRST[k] || k === 'look')) o[k] = d[k];
+  const o = {}; for (const k in FIRST) if (!['pts', 'custom', 'picture', 'centres', 'borders'].includes(k) && (d[k] !== FIRST[k] || k === 'look' || k === 'even')) o[k] = d[k];
   if (d.density === 'picture') return null;
   if (d.shape === 'custom') o.custom = { name: d.custom.name, rings: mapRings(d.custom.rings, (p) => p.map(r4)) };
   if (d.edited) o.pts = d.pts.map((p) => p.map(r4));
   const t = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)).slice(0, 60000))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return t.length > 8000 ? null : t;
 };
-export const fromLink = (t) => { try { return check({ look: 'frame', ...JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))) }); } // the first links left out the frame
+export const fromLink = (t) => { try { return check({ look: 'frame', even: 6, ...JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))) }); } // older links left out what was the first setting then
   catch { return null; } };
 export { outline };

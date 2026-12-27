@@ -87,15 +87,17 @@ kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font
 <figure><img src="guide/add.svg" alt="New cells appear at each click"><figcaption><b>Add</b></figcaption></figure>
 <figure><img src="guide/remove.svg" alt="Cells disappear at each click"><figcaption><b>Remove</b></figcaption></figure>
 </div>
-<p>Choose <b>Move</b>, <b>Add</b> or <b>Remove</b> above the drawing, then click or drag a cell. With <b>Add</b>, a blue cell under the mouse shows what a click would add. Cells you changed stay in place when you change their number. A new pattern, another outline or another evenness places all cells again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back a step.</p>
+<p>Choose <b>Move</b>, <b>Add</b> or <b>Remove</b> above the drawing, then click or drag a cell. The cell under the mouse is coloured: with <b>Add</b> you see the new cell before you click, and with <b>Remove</b> the cell that will go is red. Cells you changed stay in place when you change their number. A new pattern, another outline or another evenness places all cells again. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back a step.</p>
 <p>Turn the mouse wheel to zoom, and drag beside the pattern to move the view. <b>Fit</b> shows everything again.</p>
 
 <h2>Bars and corners</h2>
 <p><b>Bar width</b> is the material between two cells, and <b>Outer rim</b> is the material along the outline and around holes. Very small leftover openings at the edge of a frame are filled in.</p>
+<p><b>Tool diameter</b> is for milling. The corners of the cells never get tighter than the tool, and cells it does not fit in are left out. Bars keep their exact width. Curves are saved as true arcs, in SVG and in DXF. Only cells with an inward corner, which come from imported shapes, use very fine lines instead. The outline itself is not changed, so check inward corners of your own shapes. 0 means no tool.</p>
 <div class="row">
 <figure><img src="guide/gap.svg" alt="Bars that get wider and narrower"><figcaption><b>Bar width</b></figcaption></figure>
 <figure><img src="guide/rim.svg" alt="A rim that gets wider and narrower"><figcaption><b>Outer rim</b></figcaption></figure>
 <figure><img src="guide/round.svg" alt="Corners that go from sharp to round"><figcaption><b>Roundness</b> 0 to 100</figcaption></figure>
+<figure><img src="guide/tool.svg" alt="Corners that follow a larger and larger tool, until small cells are left out"><figcaption><b>Tool diameter</b> 0, 5, 10 and 16 mm</figcaption></figure>
 </div>
 
 <h2>Files and links</h2>

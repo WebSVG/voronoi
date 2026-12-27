@@ -16,7 +16,8 @@ Free Voronoi pattern generator in your browser. Make a pattern in real size insi
 - Real sizes in mm, cm and inch
 - Four outlines, or your own SVG file with holes
 - Cell number, evenness, and smaller cells towards one side or from a picture
-- Bar width, outer rim and roundness
+- Bar width, outer rim, roundness, and the diameter of a milling tool
+- Exact geometry: corners are true arcs in SVG and DXF
 - A frame, loose pieces or single cutting lines
 - SVG and DXF files, links and design files
 

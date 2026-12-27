@@ -127,8 +127,8 @@ export const cleanRegion = (rings, rule = 'evenodd') => {
   return chain(out);
 };
 
-// the part of a region that is at least d away from its edge
-export const inset = (region, d) => {
+// the part of a region that is at least d away from its edge; arcs are drawn with steps of `fine` radians
+export const inset = (region, d, fine = 0.2) => {
   if (d <= 0) return region;
   const raw = [], edges = edgesOf(region);
   const turned = (v, w, k = 1) => { const c = Math.cos(w) * k, s = Math.sin(w) * k; return [v[0] * c - v[1] * s, v[0] * s + v[1] * c]; };
@@ -138,10 +138,10 @@ export const inset = (region, d) => {
       const e = out[(i + n - 1) % n], f = out[i], turn = Math.atan2(e.m[0] * f.m[1] - e.m[1] * f.m[0], e.m[0] * f.m[0] + e.m[1] * f.m[1]);
       const put = (v) => [b[0] + v[0], b[1] + v[1]];
       // a slight bend: both edges end in one shared point
-      if (Math.abs(turn) < 0.3 && d * Math.tan(Math.abs(turn) / 2) < Math.min(e.l, f.l) * 0.45) { const q = put(turned(e.m, turn / 2, 1 / Math.cos(turn / 2))); return [q, q]; }
+      if (turn > -1.5 * fine && turn < 0.3 && d * Math.tan(Math.abs(turn) / 2) < Math.min(e.l, f.l) * 0.45) { const q = put(turned(e.m, turn / 2, 1 / Math.cos(turn / 2))); return [q, q]; }
       const p = put(e.m), q = put(f.m);
       if (turn < 0) { // around an inward corner the inset edge is an arc, drawn just outside the true circle
-        const steps = Math.ceil(-turn / 0.2), k = turn / steps; let at = p;
+        const steps = Math.ceil(-turn / fine), k = turn / steps; let at = p;
         for (let j = 0; j < steps; j++) { const to = put(turned(e.m, k * (j + 0.5), 1 / Math.cos(k / 2))); raw.push([at, to]); at = to; }
         raw.push([at, q]);
       }
