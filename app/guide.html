@@ -92,7 +92,7 @@ kbd{border:1px solid #D3DBDE;border-radius:4px;padding:1px 6px;font:inherit;font
 
 <h2>Bars and corners</h2>
 <p><b>Bar width</b> is the material between two cells, and <b>Outer rim</b> is the material along the outline and around holes. Very small leftover openings at the edge of a frame are filled in.</p>
-<p><b>Tool diameter</b> is for milling. The corners of the cells never get tighter than the tool, and cells it does not fit in are left out. Bars keep their exact width. Curves are saved as true arcs, in SVG and in DXF. Only cells with an inward corner, which come from imported shapes, use very fine lines instead. The outline itself is not changed, so check inward corners of your own shapes. 0 means no tool.</p>
+<p><b>Tool diameter</b> is for milling. The corners of the cells never get tighter than the tool, and cells it does not fit in are left out. The tool rounds the corners by itself, so <b>Roundness</b> then starts at a higher value, and every step above it makes the cells rounder. Bars keep their exact width. Curves are saved as true arcs, in SVG and in DXF. Only cells with an inward corner, which come from imported shapes, use very fine lines instead. The outline itself is not changed, so check inward corners of your own shapes. 0 means no tool.</p>
 <div class="row">
 <figure><img src="guide/gap.svg" alt="Bars that get wider and narrower"><figcaption><b>Bar width</b></figcaption></figure>
 <figure><img src="guide/rim.svg" alt="A rim that gets wider and narrower"><figcaption><b>Outer rim</b></figcaption></figure>

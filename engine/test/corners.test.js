@@ -111,3 +111,17 @@ test('roundness alone never makes a cell vanish', () => {
   assert.ok(E.roundCell(thin, 1).length); assert.equal(E.roundCell(thin, 1, 1.5).length, 0);
   assert.ok(E.roundCell([[[0, 0], [60, 0], [0, 1]]], 1).length);
 });
+
+test('a tool locks the lower part of roundness, and every step above it counts', () => {
+  for (const count of [25, 60, 150]) {
+    const pts = E.scatter({ region: rect, w: 200, h: 120, count, even: 1 }).map(([x, y]) => [x / 200, y / 120]), d = { shape: 'rect', w: 200, h: 120, look: 'pieces', round: 0, gap: 3, rim: 4, pts };
+    const size = (o) => E.pattern({ ...d, ...o }).cells.reduce((s, c) => s + E.area(E.toPoints(c.paths[0], 0.001)), 0);
+    assert.equal(E.pattern({ ...d, tool: 0 }).roundFrom, 0); let last = 0;
+    for (const tool of [1, 2, 4]) {
+      const from = E.pattern({ ...d, tool }).roundFrom; assert.ok(from > last && from < 95, `${count} ${tool} ${from}`); last = from;
+      let now = size({ tool }); assert.equal(size({ tool, round: from }), now); // locked: always the plain tool shape
+      for (let round = from + 5; round <= 100; round += 5) { const next = size({ tool, round }); assert.ok(next < now, `roundness ${round} changes nothing`); now = next; }
+      if (E.pattern({ ...d, tool }).tooSmall === 0) near(size({ tool }) / size({ round: from }), 1, 0.012, 'jump at the lock');
+    }
+  }
+});

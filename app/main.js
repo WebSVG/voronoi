@@ -103,11 +103,14 @@ const toolNote = () => {
   if (d.look === 'lines') return 'Lines have no bars or corners.';
   if (!d.tool) return 'Tool diameter is for milling: no corner gets tighter than the tool. 0 means no tool.';
   const few = work(d).tooSmall, size = `${show(d.tool, d.unit)} ${d.unit}`;
-  return [`A ${size} tool reaches every corner of the cells.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look === 'pieces' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
+  return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look === 'pieces' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
 };
+// a tool locks the lower part of roundness; the design keeps the wish, so it comes back with a smaller tool
+const lock = () => d.tool && d.look !== 'lines' ? work(d).roundFrom : 0, roundness = () => Math.max(d.round, lock());
 const sync = () => {
-  all('[data-k]').forEach((e) => { e.value = d[e.dataset.k]; });
-  all('[data-n]').forEach((e) => { const k = e.dataset.n; if (document.activeElement !== e) { e.value = LEN.has(k) ? show(d[k], d.unit) : d[k]; e.classList.remove('bad'); } });
+  const low = lock(), of = (k) => k === 'round' ? Math.max(d.round, low) : d[k]; $('round').parentElement.style.setProperty('--lock', low / 100); $('round').parentElement.classList.toggle('locked', low > 0);
+  all('[data-k]').forEach((e) => { e.value = of(e.dataset.k); });
+  all('[data-n]').forEach((e) => { const k = e.dataset.n; if (document.activeElement !== e) { e.value = LEN.has(k) ? show(d[k], d.unit) : of(k); e.classList.remove('bad'); } });
   all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
   all('[data-check]').forEach((e) => { e.checked = d[e.dataset.check]; });
   all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
@@ -131,7 +134,7 @@ const ideasSoon = () => { if (ideaFor === d) return; clearTimeout(ideaT); ideaT 
 const ideas = () => {
   if (ideaFor === d) return; ideaFor = d; const run = ++ideaRun, from = d, box = document.querySelector('.ideas');
   const around = ['even', 'centre', 'left', 'edge', 'top'];
-  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : [d.round > 50 ? 'Sharp corners' : 'Round corners', { round: d.round > 50 ? 0 : 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
+  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
   if (box.childElementCount !== 6) box.innerHTML = ideaList.map((_, i) => `<button data-i="${i}"></button>`).join('');
   const one = (i) => { if (run !== ideaRun || i > 5) return; const [t, p] = ideaList[i], n = edit(from, p); ideaList[i][2] = n; box.children[i].innerHTML = `<svg viewBox="0 0 ${n.w} ${n.h}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 90)}</svg>${t}`; setTimeout(one, 0, i + 1); };
   one(0);

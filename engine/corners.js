@@ -99,6 +99,12 @@ const openRegion = (rings, r) => {
   const rest = inset([box, ...small.map((s) => [...s].reverse())], r, FINE), edge = b.x0 - 1.5 * r;
   return rest.filter((s) => !s.some((p) => p[0] < edge)).map((s) => [...s].reverse());
 };
+// radius of the largest circle in a cell; for cells with an inward corner an estimate
+export const roomIn = (rings) => {
+  if (rings.length === 1 && isConvex(rings[0])) return sidesOf(rings[0]).most;
+  let size = 0, round = 0; for (const r of rings) { size += area(r); r.forEach((p, i) => { round += len(p, r[(i + 1) % r.length]); }); }
+  return 2 * size / round;
+};
 const straight = (ring) => ring.map((p, i) => [i ? 'L' : 'M', p[0], p[1]]);
 
 /** Round a cell. amount 0..1: 0 keeps the corners, 1 leaves no straight side; least: no curve gets tighter than this radius. Empty when nothing fits. */
