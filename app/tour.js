@@ -7,7 +7,7 @@ const ALL = [
   ['size', 'Set the real size', 'Type the width and height, or drag the small grips beside the drawing. The files you save have this size in mm, cm or inch.', [['resize', 'The bars keep their width while the size changes.']]],
   ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. You can also drop the file on the page. A shape inside another one becomes a hole.', [['outlines', 'Four outlines'], ['import', 'Your own, with a hole']]],
   ['cells', 'Choose the cells', 'Set how many there are and how even they look. Cells can get smaller towards one side, or follow a picture. You can also show or hide their centres and borders.', [['count', 'How many'], ['even', 'Evenness'], ['density', 'Smaller cells']]],
-  ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. Undo takes back every step.', [['move', 'Move'], ['add', 'Add'], ['remove', 'Remove']]],
+  ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. With Add, a blue cell shows what a click would add. Undo takes back every step.', [['move', 'Move'], ['add', 'Add'], ['remove', 'Remove']]],
   ['bars', 'Adjust bars and corners', 'Bar width is the material between two cells. Outer rim is the material along the outline.', [['gap', 'Bar width'], ['rim', 'Outer rim'], ['round', 'Roundness']]],
   ['make', 'Say what you are making', 'A frame is one part with openings. Pieces are loose cells. Lines are single cuts, so nothing is cut twice.', [['frame', 'Frame'], ['pieces', 'Pieces'], ['lines', 'Lines']]],
   ['next', 'Try an idea', 'Each small picture is your own design with one change. Click it to use it, or undo it later.'],
