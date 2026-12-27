@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The structure Inkscape writes: the shapes sit in a layer and a group, both moved -->
+<svg width="100mm" height="100mm" viewBox="0 0 100 100" version="1.1" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns="http://www.w3.org/2000/svg">
+  <defs id="defs1"/>
+  <g inkscape:label="Layer 1" inkscape:groupmode="layer" id="layer1" transform="translate(5,5)">
+    <g id="g1" transform="translate(2,3)">
+      <path id="plate" style="fill:#cccccc;stroke:none" d="M 0,10 C 0,4.5 4.5,0 10,0 H 80 V 80 H 0 Z"/>
+    </g>
+    <circle id="hole" cx="42" cy="43" r="20"/>
+  </g>
+</svg>

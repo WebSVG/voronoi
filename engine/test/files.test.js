@@ -58,3 +58,16 @@ test('works with the sample files of the old editor', () => {
     }
   }
 });
+
+test('imports a file with layers and groups, as Inkscape writes it (issue 31)', () => {
+  const { parts, ignored } = E.readSvg(readFileSync(new URL('./data/inkscape-layers.svg', import.meta.url), 'utf8')), j = E.joinParts(parts);
+  assert.deepEqual(parts.map((p) => p.name), ['plate', 'hole']); assert.deepEqual(ignored, []);
+  near(j.w, 80, 0.01); near(j.h, 80, 0.01); assert.equal(j.rings.length, 2);
+  const region = E.mapRings(j.rings, ([x, y]) => [x * j.w, y * j.h]); assert.equal(E.inside([40, 40], region), false); assert.equal(E.inside([10, 40], region), true);
+});
+
+test('every piece keeps its colour in the SVG (issue 33)', () => {
+  const d = { shape: 'rect', w: 200, h: 120, look: 'pieces', round: 50, gap: 3, rim: 4, pts: [[0.2, 0.5], [0.5, 0.4], [0.8, 0.5]] }, own = ['#aa0000', '#00aa00', '#0000aa'];
+  const svg = E.toSvg(E.pattern(d), { ...d, colour: (i) => own[i] });
+  own.forEach((c, i) => assert.match(svg, new RegExp(`id="piece-${i + 1}" fill="${c}"`)));
+});

@@ -157,10 +157,14 @@ const openPicture = async (f) => {
 const openDesign = async (f) => { let n = null; try { n = fromFile(await f.text()); } catch { /* told below */ } load(n, 'This is not a saved design or seeds file.'); };
 const openAny = (f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml' ? openSvg(f) : f.type.startsWith('image/') ? openPicture(f) : openDesign(f);
 let deep = 0;
-addEventListener('dragenter', (e) => { if ([...e.dataTransfer.types].includes('Files')) { deep++; $('drop').hidden = false; } });
+addEventListener('dragenter', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { deep++; $('drop').hidden = false; } });
 addEventListener('dragleave', () => { deep = Math.max(0, deep - 1); if (!deep) $('drop').hidden = true; });
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden = true; if (e.dataTransfer.files[0]) openAny(e.dataTransfer.files[0]); });
+// some browsers on Linux with Wayland pass on no file
+addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden = true;
+  const files = e.dataTransfer?.files || [];
+  if (files.length === 1) openAny(files[0]); else say(files.length ? 'Drop one file at a time.' : 'The browser passed on no file. Choose it with a button instead, such as Import under Outline.');
+});
 
 // a host page may bring its own way to save a file
 const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
