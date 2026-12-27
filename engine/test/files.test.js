@@ -48,7 +48,7 @@ test('reads the path language', () => {
 
 test('works with the sample files of the old editor', () => {
   for (const f of ['circle', 'circle_big', 'cell', 'giraffe']) {
-    const { parts } = E.readSvg(readFileSync(new URL(`../../data/${f}.svg`, import.meta.url), 'utf8')), j = E.joinParts(parts);
+    const { parts } = E.readSvg(readFileSync(new URL(`../../classic/data/${f}.svg`, import.meta.url), 'utf8')), j = E.joinParts(parts);
     assert.ok(j, f);
     const region = E.mapRings(j.rings, ([x, y]) => [x * j.w, y * j.h]);
     for (const rim of [0, 1, 3]) {
