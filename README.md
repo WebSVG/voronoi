@@ -2,9 +2,9 @@
 
 Free Voronoi pattern generator in your browser. Make a pattern in real size inside any outline, change single cells, and save it as SVG or DXF for laser cutting, CNC, 3D printing or drawing. No ads and no account.
 
-**[Open the editor](https://websvg.github.io/voronoi/)** or read the **[user guide](https://websvg.github.io/voronoi/app/guide.html)**.
+**[Open the editor](https://voronoi-editor.web.app/)** or read the **[user guide](https://voronoi-editor.web.app/app/guide.html)**.
 
-[![The editor with a coloured Voronoi pattern and its controls](app/share.png)](https://websvg.github.io/voronoi/)
+[![The editor with a coloured Voronoi pattern and its controls](app/share.png)](https://voronoi-editor.web.app/)
 
 | | | |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Ask in the [discussions](https://github.com/WebSVG/voronoi/discussions). Photos 
 
 ## Classic editor
 
-The first version stays online at [websvg.github.io/voronoi/classic](https://websvg.github.io/voronoi/classic/), with [its own guide](classic/README.md).
+The first version stays online at [voronoi-editor.web.app/classic](https://voronoi-editor.web.app/classic/), with [its own guide](classic/README.md).
 
 ## Code
 
