@@ -42,14 +42,14 @@ const shapeOf = (n, i) => { const c = work(n).cells.find((x) => x.i === i) || wo
 const nearest = (p) => { let i = 0, m = Infinity; d.pts.forEach((q, j) => { const l = Math.hypot(q[0] * d.w - p[0], q[1] * d.h - p[1]); if (l < m) { m = l; i = j; } }); return i; };
 // the design as it would be after a click with Add, and the shape of the new cell
 const preview = () => {
-  if (tool !== 'add' || !spot || drag || d.pts.length >= LIM.count[1] || !inside(spot, region(d))) return null;
+  if (tool !== 'add' || !spot || (drag && !drag.tap) || d.pts.length >= LIM.count[1] || !inside(spot, region(d))) return null;
   const n = { ...d, pts: [...d.pts, [spot[0] / d.w, spot[1] / d.h]] };
   return { n, i: d.pts.length };
 };
 // a cell centre in pixels: smaller on a small screen and where the cells are small
 const dotSize = (n, k) => Math.min(small() ? 5.5 : 8, Math.max(3, 0.16 * Math.sqrt(regionArea(region(n)) / n.pts.length) / k));
 const draw = () => {
-  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
+  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag && !drag.tap ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(n, 1.4 * k)}</g>
@@ -259,24 +259,44 @@ const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
 // Without this the browser selects the size text, then drags that selection and cancels ours.
 svg.addEventListener('mousedown', (e) => e.preventDefault()); svg.addEventListener('dragstart', (e) => e.preventDefault());
+const pick1 = (p) => !inside(p, region(d)) ? null : tool === 'add' ? p : tool === 'remove' && d.pts.length <= LIM.count[0] ? null : nearest(p); // what a click at p would change
+const act = (p) => {
+  if (tool === 'add' && d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); }
+  if (tool === 'remove' && d.pts.length > LIM.count[0]) { const i = nearest(p), pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: pts.length, edited: true }); }
+};
+// Fingers: one moves a cell, or shows what Add and Remove would change and does it when it lifts. A second finger takes that back and zooms.
+const fingers = new Map();
+const two = () => { const [a, b] = [...fingers.values()]; return { c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
+const pinch = () => {
+  if (drag && drag.was && drag.was.d !== d) ({ d, past, future } = drag.was);
+  svg.style.cursor = ''; spot = null; lastKey = null; lastAt = 0; V = view(); drag = { pinch: two(), V: { x: V.x, y: V.y, u: V.u }, fit: V.fit }; later();
+};
+const pinching = () => {
+  const b = svg.getBoundingClientRect(), { pinch: s, V: o, fit } = drag, n = two(), u = Math.min(fit * 1.5, Math.max(fit / 40, o.u * s.l / n.l));
+  zoom = { u, x: o.x + (s.c[0] - b.left) * o.u - (n.c[0] - b.left) * u, y: o.y + (s.c[1] - b.top) * o.u - (n.c[1] - b.top) * u }; later();
+};
 svg.addEventListener('pointerdown', (e) => {
+  const touch = e.pointerType === 'touch';
+  if (touch) { if (e.isPrimary) fingers.clear(); if (fingers.size > 1) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { svg.setPointerCapture(e.pointerId); pinch(); return; } }
   if (svg.contains(e.target) && document.activeElement !== document.body) document.activeElement.blur(); // take over a number still being typed
   if (drag || (e.button && e.button !== 1)) return;
-  const p = at(e), grip = e.target.closest('[data-g]'), g = grip && grip.dataset.g, hold = (x) => { drag = x; svg.setPointerCapture(e.pointerId); };
+  const p = at(e), grip = e.target.closest('[data-g]'), g = grip && grip.dataset.g, was = { d, past: [...past], future }, hold = (x) => { drag = { ...x, was }; svg.setPointerCapture(e.pointerId); };
   if (g) { svg.style.cursor = CURSOR[g]; hold({ g, p, w: d.w, h: d.h, V }); return; }
   if (e.button === 1 || !inside(p, region(d))) { e.preventDefault(); hold({ pan: [e.clientX, e.clientY], V }); return; }
-  if (tool === 'add') { spot = null; if (d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
+  if (tool !== 'move') { if (touch) { hold({ tap: true }); spot = pick1(p); later(); } else { spot = null; act(p); } return; }
   const i = nearest(p);
-  if (tool === 'remove') { if (d.pts.length > LIM.count[0]) { const pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
   svg.style.cursor = 'grabbing'; hold({ i, off: [d.pts[i][0] * d.w - p[0], d.pts[i][1] * d.h - p[1]], key: 'pt' + Date.now() });
 });
 svg.addEventListener('pointermove', (e) => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (!drag) {
     if (e.pointerType === 'touch') return;
     const p = at(e), on = !e.target.closest('[data-g]') && inside(p, region(d)), old = spot;
-    spot = !on ? null : tool === 'add' ? p : tool === 'remove' && d.pts.length <= LIM.count[0] ? null : nearest(p);
+    spot = on ? pick1(p) : null;
     svg.dataset.over = on ? tool : ''; if (spot !== old) later(); return;
   }
+  if (drag.pinch) { if (fingers.size === 2) pinching(); return; }
+  if (drag.tap) { spot = pick1(at(e)); later(); return; }
   if (drag.pan) { zoom = { u: drag.V.u, x: drag.V.x - (e.clientX - drag.pan[0]) * drag.V.u, y: drag.V.y - (e.clientY - drag.pan[1]) * drag.V.u }; later(); return; }
   const p = at(e);
   if (drag.g) {
@@ -286,7 +306,12 @@ svg.addEventListener('pointermove', (e) => {
   } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
 });
 svg.addEventListener('pointerleave', () => { if (spot !== null) { spot = null; later(); } });
-const drop = () => { if (!drag) return; drag = null; svg.style.cursor = ''; lastKey = null; lastAt = 0; later(); };
+const drop = (e) => {
+  if (e.pointerType === 'touch' && !fingers.delete(e.pointerId)) return; // a third finger, or one that has lifted already
+  if (!drag) return; const was = drag; drag = null;
+  if (was.pinch && zoom && zoom.u > was.fit * 0.97) zoom = null; // zoomed out: show all of it again
+  if (was.tap) { const p = at(e), on = e.type === 'pointerup' && spot !== null && inside(p, region(d)); spot = null; if (on) act(p); }
+  svg.style.cursor = ''; lastKey = null; lastAt = 0; later(); };
 svg.addEventListener('pointerup', drop); svg.addEventListener('pointercancel', drop); svg.addEventListener('lostpointercapture', drop);
 svg.addEventListener('wheel', (e) => {
   e.preventDefault(); if (drag) return; const p = at(e), u = Math.min(V.fit * 1.5, Math.max(V.fit / 40, V.u * Math.exp(e.deltaY * 0.0015)));
