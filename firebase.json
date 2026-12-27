@@ -9,6 +9,7 @@
       "**/test/**",
       "app/guide/make.mjs",
       "**/.*",
+      "**/.*/**",
       "**/node_modules/**",
       "media/**"
     ]
