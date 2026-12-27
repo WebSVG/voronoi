@@ -6,11 +6,11 @@ import { ringPath, toPath } from '../../engine/index.js';
 
 const BASE = { w: 120, h: 80, count: 14, gap: 3.5, rim: 4, seed: 3 };
 const short = (s) => s.replace(/\d+\.\d+/g, (v) => String(+(+v).toFixed(1))); // 0.1 mm is finer than the screen
-const circles = (d, r = 1.7) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#1B5E8C"/>`).join('');
+const circles = (d, r = 1.4) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#1F7BFD" stroke="#000" stroke-width="1"/>`).join('');
 const draw = (o, dots = false) => {
   const d = check({ ...BASE, ...o }), out = work(d), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
   const b = d.look === 'frame' ? `<path fill="#24404D" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`
-    : d.look === 'pieces' ? out.cells.map((c) => `<path fill="${colour(d)(c.i)}" fill-rule="evenodd" d="${cell(c)}"/>`).join('')
+    : d.look === 'pieces' ? `<path fill="#fff" stroke="#A9B6BB" stroke-width=".5" d="${edge}"/>` + out.cells.map((c) => `<path fill="${colour(d)(c.i)}" fill-rule="evenodd" d="${cell(c)}"/>`).join('')
     : `<path fill="none" stroke="#17242B" stroke-width=".8" d="${edge}${out.lines.map(([p, q]) => `M${p[0]} ${p[1]}L${q[0]} ${q[1]}`).join('')}"/>`;
   return short(b + (dots ? circles(d) : ''));
 };

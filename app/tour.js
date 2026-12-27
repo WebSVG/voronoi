@@ -3,32 +3,35 @@
 const pic = (name) => new URL(`guide/${name}.svg`, import.meta.url);
 const STAR = 'https://github.com/WebSVG/voronoi';
 // what to light up, title, text, pictures with their captions
-const STEPS = [
+const ALL = [
   ['size', 'Set the real size', 'Type the width and height, or drag the small grips beside the drawing. The files you save have this size in mm, cm or inch.', [['resize', 'The bars keep their width while the size changes.']]],
   ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. You can also drop the file on the page. A shape inside another one becomes a hole.', [['outlines', 'Four outlines'], ['import', 'Your own, with a hole']]],
-  ['cells', 'Choose the cells', 'Set how many there are and how even they look. Cells can get smaller towards one side, or follow a picture. Show or hide their centres and borders at the top.', [['count', 'How many'], ['even', 'Evenness'], ['density', 'Smaller cells']]],
+  ['cells', 'Choose the cells', 'Set how many there are and how even they look. Cells can get smaller towards one side, or follow a picture. You can also show or hide their centres and borders.', [['count', 'How many'], ['even', 'Evenness'], ['density', 'Smaller cells']]],
   ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. Undo takes back every step.', [['move', 'Move'], ['add', 'Add'], ['remove', 'Remove']]],
   ['bars', 'Adjust bars and corners', 'Bar width is the material between two cells. Outer rim is the material along the outline.', [['gap', 'Bar width'], ['rim', 'Outer rim'], ['round', 'Roundness']]],
   ['make', 'Say what you are making', 'A frame is one part with openings. Pieces are loose cells. Lines are single cuts, so nothing is cut twice.', [['frame', 'Frame'], ['pieces', 'Pieces'], ['lines', 'Lines']]],
   ['next', 'Try an idea', 'Each small picture is your own design with one change. Click it to use it, or undo it later.'],
   ['rare', 'Find the rest under More', 'Here are relaxation and picture effects. You can also save a design and open it again later.', [['relax', 'Relaxation'], ['effects', 'Effects']]],
+  ['.modes', 'Move the controls', 'They are at the side or below the drawing, whichever suits your window. Click the other picture if you prefer that. The editor remembers it.'],
   ['#save', 'Save your file', 'Save SVG or DXF for your cutting, drawing or CAD program. Check one measure there before you cut material.', null, true]
 ];
 
-export function makeTour({ $, open, isOpen, panel }) {
+export function makeTour({ $, open, isOpen, panel, tabs }) {
   const box = document.createElement('dialog'); box.id = 'tour'; box.setAttribute('aria-labelledby', 'tour-t');
   box.innerHTML = '<div id="spot"></div><div id="card"><button id="tour-x" class="b" aria-label="Close the guide">✕</button><div id="tour-b" aria-live="polite"></div><div class="f sp"><span id="tour-n"></span><span class="f"><button class="b" id="tour-p">Back</button><button class="b go" id="tour-f">Next</button></span></div></div>';
   document.body.append(box);
-  let at = 0, opened = null;
+  let at = 0, opened = null, STEPS = ALL;
   const shut = () => { if (opened) { open(opened, false); opened = null; } };
   const place = () => {
     const sel = STEPS[at][0], section = /^\w/.test(sel), e = section ? $('sec-' + sel) : document.querySelector(sel), W = innerWidth, H = innerHeight, g = 14;
     let { left: x0, top: y0, right: x1, bottom: y1 } = e.getBoundingClientRect();
     if (section) { const p = panel.getBoundingClientRect(); y0 = Math.max(y0, p.top); y1 = Math.min(y1, p.bottom); }
+    if (section && tabs()) y0 = $('rail').getBoundingClientRect().top + 6; // the tab belongs to its section
     x0 = Math.max(4, x0 - 4); y0 = Math.max(4, y0 - 4); x1 = Math.min(W - 4, x1 + 4); y1 = Math.min(H - 4, y1 + 4);
     Object.assign($('spot').style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
     const c = $('card'), w = c.offsetWidth, h = c.offsetHeight, fit = (v, max) => Math.max(8, Math.min(v, max - 8));
-    const [x, y] = x0 - g - w >= 8 ? [x0 - g - w, y0] : y1 + g + h <= H - 8 ? [x0, y1 + g] : [x0, y0 - g - h]; // left of it, below or above
+    const mid = section && tabs() ? $('rail-' + sel).getBoundingClientRect().left : x0;
+    const [x, y] = x0 - g - w >= 8 ? [x0 - g - w, y0] : y1 + g + h <= H - 8 ? [mid, y1 + g] : [mid, y0 - g - h]; // left of it, below or above
     c.style.left = fit(x, W - w) + 'px'; c.style.top = fit(y, H - h) + 'px';
   };
   const show = (i) => {
@@ -45,5 +48,5 @@ export function makeTour({ $, open, isOpen, panel }) {
   box.addEventListener('close', shut);
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'ArrowRight' && at < STEPS.length - 1) go(1); if (e.key === 'ArrowLeft') go(-1); });
   addEventListener('resize', () => { if (box.open) place(); });
-  return () => { box.showModal(); show(0); $('tour-f').focus(); };
+  return () => { STEPS = ALL.filter(([sel]) => sel !== '.modes' || document.querySelector(sel).offsetWidth); box.showModal(); show(0); $('tour-f').focus(); };
 }

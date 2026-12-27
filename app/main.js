@@ -55,20 +55,20 @@ const closed = new Set(store.get('closed') || ['rare']);
 panel.innerHTML = SECTIONS.map((x, i) => `<section class="sec ${shade[i]}" id="sec-${x.id}" data-sec="${x.id}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
 rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${shade[i]}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22, x.fill)}${x.r || x.t}</button>`).join('');
 links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade[i]}" data-sec="${x.id}"/>`).join('');
-// two modes: controls at the side, or below the drawing in as many columns as fit
-let mode = store.get('mode') || (innerWidth < innerHeight * 1.15 ? 'under' : 'side'), kind = globalThis.voronoiUnder || 'a', tab = 'size', cols = '';
-const wide = matchMedia('(min-width:821px)'), COLS = { 4: [['size', 'outline'], ['cells'], ['bars', 'make'], ['next', 'rare']], 3: [['size', 'outline', 'make'], ['cells'], ['bars', 'next', 'rare']], 1: [SECTIONS.map((x) => x.id)] };
-const tabs = () => mode === 'under' && kind === 'b' && wide.matches;
+// Two modes: controls at the side, or below the drawing with one section at a time. The shape of the window decides.
+// A click on the other mode wins and is remembered. A click on the mode that suits the window gives the choice back to it.
+let picked = store.get('controls'), tab = 'size';
+const wide = matchMedia('(min-width:821px)'), suits = () => innerWidth < innerHeight * 1.25 ? 'under' : 'side'; // phones have a layout of their own
+const mode = () => ['side', 'under'].includes(picked) ? picked : suits(), tabs = () => wide.matches && mode() === 'under';
 const arrange = () => {
-  const below = mode === 'under' && wide.matches, n = !below || kind === 'b' ? 1 : panel.clientWidth > 1180 ? 4 : 3;
-  Object.assign(document.body.dataset, { mode, under: kind });
-  all('[data-mode]').forEach((e) => { if (e.tagName === 'BUTTON') e.setAttribute('aria-pressed', e.dataset.mode === mode); });
-  if (cols !== n + mode) { cols = n + mode; panel.replaceChildren(...COLS[n].map((ids) => { const c = document.createElement('div'); c.className = 'col'; c.append(...ids.map((id) => $('sec-' + id))); return c; })); }
-  if (tabs()) { open(tab, true); }
-  SECTIONS.forEach((x) => $('sec-' + x.id).classList.toggle('on', x.id === tab)); track();
+  const below = tabs(), corner = $('corner'); document.body.dataset.mode = below ? 'under' : 'side';
+  all('button[data-mode]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.mode === mode()));
+  if (below !== !$('stage').contains(corner)) below ? document.querySelector('.guide').after(corner) : $('stage').append(corner);
+  for (const x of SECTIONS) { const on = below || !closed.has(x.id); $('bd-' + x.id).hidden = !on; $('hd-' + x.id).setAttribute('aria-expanded', on); $('sec-' + x.id).classList.toggle('on', x.id === tab); }
+  track();
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const open = (id, on) => { if (tabs()) { if (!on) return; tab = id; SECTIONS.forEach((x) => $('sec-' + x.id).classList.toggle('on', x.id === id)); } $('bd-' + id).hidden = !on; $('hd-' + id).setAttribute('aria-expanded', on); closed[on ? 'delete' : 'add'](id); store.set('closed', [...closed]); };
+const open = (id, on) => { if (tabs()) { if (on) { tab = id; arrange(); } return; } $('bd-' + id).hidden = !on; $('hd-' + id).setAttribute('aria-expanded', on); closed[on ? 'delete' : 'add'](id); store.set('closed', [...closed]); };
 const reveal = (id, toTop) => { // show all of a section, or its title at the top
   const e = $('sec-' + id), top = e.offsetTop, end = top + e.offsetHeight;
   const y = toTop || e.offsetHeight > panel.clientHeight || top < panel.scrollTop ? top : end > panel.scrollTop + panel.clientHeight ? end - panel.clientHeight : null;
@@ -79,7 +79,8 @@ const jump = (id) => { open(id, true); reveal(id, true); const e = $('sec-' + id
 const track = () => {
   const a = panel.scrollTop, z = a + panel.clientHeight, top = links.getBoundingClientRect().top, w = links.clientWidth;
   for (const x of SECTIONS) {
-    const e = $('sec-' + x.id), b = $('rail-' + x.id); if (tabs()) { b.style.setProperty('--v', x.id === tab ? 1 : 0); b.classList.toggle('in', x.id === tab); if (x.id === 'next' && tab === 'next') ideasSoon(); continue; }
+    const e = $('sec-' + x.id), b = $('rail-' + x.id); if (tabs()) { b.style.setProperty('--v', x.id === tab ? 1 : 0); b.classList.toggle('in', x.id === tab); b.setAttribute('aria-current', x.id === tab); if (x.id === 'next' && tab === 'next') ideasSoon(); continue; }
+    b.removeAttribute('aria-current');
     const y0 = Math.max(a, e.offsetTop) - a, y1 = Math.min(z, e.offsetTop + e.offsetHeight - 3) - a, seen = Math.max(0, y1 - y0) / Math.min(e.offsetHeight, panel.clientHeight);
     b.style.setProperty('--v', seen > 0.02 ? 0.25 + 0.75 * seen : 0); b.classList.toggle('in', seen > 0.5);
     const r = b.getBoundingClientRect(), t0 = r.top - top, t1 = r.bottom - top, m = w / 2;
@@ -189,7 +190,7 @@ const DO = {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
   if (x.t) { const on = $('bd-' + x.t).hidden; open(x.t, on); if (on) reveal(x.t); track(); }
-  else if (x.mode) { mode = x.mode; store.set('mode', mode); arrange(); }
+  else if (x.mode) { picked = x.mode === suits() ? null : x.mode; store.set('controls', picked); arrange(); }
   else if (x.j) jump(x.j);
   else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
@@ -223,7 +224,7 @@ panel.addEventListener('scroll', track); rail.addEventListener('scroll', track);
 const sizes = new ResizeObserver(track); all('.sec').forEach((e) => sizes.observe(e));
 const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observe($('stage'));
 
-const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => !$('bd-' + id).hidden && (!tabs() || tab === id), panel });
+const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !$('bd-' + id).hidden, panel, tabs });
 
 // ---- mouse and touch on the drawing ----
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
@@ -262,6 +263,6 @@ const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.sl
 addEventListener('hashchange', () => { const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
 const saved = store.get('design');
-addEventListener('resize', arrange); addEventListener('voronoi-under', (e) => { kind = e.detail; mode = 'under'; arrange(); }); arrange();
+addEventListener('resize', arrange); arrange();
 d = linked() || (saved && check(saved)) || check({ ...FIRST });
 draw();

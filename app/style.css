@@ -102,31 +102,23 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
  aside{grid-area:3/1;border-left:0}#panel{margin-right:0}#links{display:none}
  .bar{padding:6px 10px}.b.guide{margin-left:0}#star span:not(.sr),#star .out{display:none}.bar h1{display:none}
 }
-/* controls below the drawing */
+/* controls below the drawing: the shortcuts are tabs and one section has the full width */
 .modes button{display:grid;place-items:center}
 @media(max-width:820px){.modes{display:none}}
-@media(min-width:821px){
- [data-mode=under]{grid-template:minmax(0,1fr) auto fit-content(48dvh)/minmax(0,1fr) auto}
- [data-mode=under] main{grid-area:1/1/2/3}
- [data-mode=under] aside{display:contents}[data-mode=under] #links{display:none}
- [data-mode=under] #rail{grid-area:2/1;flex-direction:row;padding:6px 0 0 6px;border-top:1px solid var(--line)}
- [data-mode=under] #rail button{flex:1 1 0;min-height:52px;border-radius:8px 8px 0 0;white-space:nowrap}
- [data-mode=under] #save{grid-area:2/2;align-items:center;padding:6px 10px}[data-mode=under] #save .b{flex:none;padding:0 12px}
- [data-mode=under] #panel{grid-area:3/1/4/3;margin:0;display:flex;align-items:flex-start;gap:3px;background:#fff;scrollbar-width:thin}
- [data-mode=under] .col{flex:1 1 0}
- /* a: all sections, shortcuts between the drawing and the controls */
- /* b: one section at a time over the full width */
- [data-under=b][data-mode=under]{grid-template-rows:minmax(0,1fr) auto 196px}
- [data-under=b][data-mode=under] .sec{display:none;border:0}[data-under=b][data-mode=under] .sec.on{display:block;min-height:196px}
- [data-under=b][data-mode=under] .hdw{height:6px;overflow:hidden}[data-under=b][data-mode=under] .hdw *{visibility:hidden}
- [data-under=b][data-mode=under] .bd{display:block;columns:260px 3;column-gap:32px;padding-top:12px}
- [data-under=b][data-mode=under] .bd>*{break-inside:avoid;margin-bottom:6px}[data-under=b][data-mode=under] .bd h3{break-after:avoid;margin-top:0;padding-bottom:2px}
- [data-under=b][data-mode=under] #bd-outline,[data-under=b][data-mode=under] #bd-next{columns:auto}
- [data-under=b][data-mode=under] .ideas{grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}[data-under=b][data-mode=under] .ideas button{min-height:130px}[data-under=b][data-mode=under] .ideas svg{height:90px}
- /* c: all sections, shortcuts beside them */
- [data-under=c][data-mode=under]{grid-template:minmax(0,1fr) fit-content(48dvh) auto/minmax(0,1fr) 84px}
- [data-under=c][data-mode=under] #panel{grid-area:2/1;border-top:1px solid var(--line)}
- [data-under=c][data-mode=under] #rail{grid-area:2/2;flex-direction:column;padding:4px 4px 4px 0;gap:2px}[data-under=c][data-mode=under] #rail button{flex:1 1 48px;min-height:40px;border-radius:0 8px 8px 0}
- [data-under=c][data-mode=under] #save{grid-area:3/1/4/3;justify-content:flex-end}[data-under=c][data-mode=under] #save .go{min-width:180px}
-}
+body[data-mode=under]{grid-template:minmax(0,1fr) auto 196px/minmax(0,1fr) auto}
+body[data-mode=under] main{grid-area:1/1/2/3}
+body[data-mode=under] #corner{position:static;margin:0 auto 0 8px}body[data-mode=under] .b.guide{margin-right:0}
+body[data-mode=under] aside{display:contents}body[data-mode=under] #links{display:none}
+body[data-mode=under] #rail{grid-area:2/1;flex-direction:row;padding:6px 0 0 6px;border-top:1px solid var(--line)}
+body[data-mode=under] #rail button{flex:1 1 0;min-height:52px;border-radius:8px 8px 0 0;white-space:nowrap}
+body[data-mode=under] #save{grid-area:2/2;align-items:center;padding:6px 10px}body[data-mode=under] #save .b{flex:none;padding:0 12px}
+body[data-mode=under] #panel{grid-area:3/1/4/3;margin:0;scrollbar-width:thin}
+body[data-mode=under] .sec{display:none;border:0}body[data-mode=under] .sec.on{display:block;min-height:196px}
+body[data-mode=under] .hdw{height:6px;overflow:hidden}body[data-mode=under] .hdw *{visibility:hidden}
+body[data-mode=under] .bd{display:block;columns:260px 3;column-gap:32px;padding-top:12px}
+body[data-mode=under] .bd>*{break-inside:avoid;margin-bottom:6px}body[data-mode=under] .bd h3{break-after:avoid;margin-top:0;padding-bottom:2px}
+body[data-mode=under] #bd-outline,body[data-mode=under] #bd-next{columns:auto}
+body[data-mode=under] .ideas{grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}body[data-mode=under] .ideas button{min-height:130px}body[data-mode=under] .ideas svg{height:90px}
+@media(max-width:1060px){body[data-mode=under] #star .out{display:none}body[data-mode=under] #corner{gap:12px}body[data-mode=under] .bar{gap:6px;padding-inline:10px}}
+@media(max-width:930px){body[data-mode=under] #star span:not(.sr){display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
