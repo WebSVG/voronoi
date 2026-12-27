@@ -72,10 +72,13 @@ test('every piece keeps its colour in the SVG (issue 33)', () => {
   own.forEach((c, i) => assert.match(svg, new RegExp(`id="piece-${i + 1}" fill="${c}"`)));
 });
 
-test('paper is a shape of its own in the SVG, and only when it is asked for', () => {
+test('a frame colour is saved, below pieces as a shape of its own and only when it is asked for', () => {
   const d = { shape: 'rect', w: 100, h: 60, look: 'pieces', gap: 3, rim: 4, round: 0, pts: [[0.25, 0.5], [0.75, 0.5]] }, out = E.pattern(d);
-  assert.ok(!E.toSvg(out, d).includes('paper'));
-  const svg = E.toSvg(out, { ...d, paper: '#204060' });
-  assert.equal(svg.match(/<path id="paper" fill="#204060"/g).length, 1);
-  assert.ok(svg.indexOf('id="paper"') < svg.indexOf('id="pieces"'), 'paper lies below the pieces');
+  assert.ok(!E.toSvg(out, d).includes('id="frame"'));
+  const svg = E.toSvg(out, { ...d, frame: '#204060' });
+  assert.equal(svg.match(/<path id="frame" fill="#204060"/g).length, 1);
+  assert.ok(svg.indexOf('id="frame"') < svg.indexOf('id="pieces"'), 'the frame lies below the pieces');
+  const f = { ...d, look: 'frame' }, one = E.pattern(f);
+  assert.ok(E.toSvg(one, f).includes('id="frame" fill="#000"') && E.toSvg(one, { ...f, frame: '#204060' }).includes('id="frame" fill="#204060"'));
+  assert.ok(!E.toSvg(E.pattern({ ...d, look: 'lines' }), { ...d, look: 'lines', frame: '#204060' }).includes('#204060'));
 });

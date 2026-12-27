@@ -1,7 +1,7 @@
-/* the theme: --go for actions, sliders, dots and links, --art for the pattern, and two soft shades for the panel */
-:root{--card:#fff;--go-ink:#fff;--on:#14222C;--on-ink:#fff;--tick:#14222C;--sum:#43525A;--dim:#66747B;--flat:#F3F6F7;--knob:#6B7C84;--veil:#ffffffe0;--warn:#F9DFD2;--warn-ink:#5B2207;--lock1:#B4C0C5;--lock2:#DCE3E6;--l98:98%;--l92:92%;--l84:84%;--l74:74%;--l30:30%;--sheet-line:#A9B6BB;--tile:#E8EEF1;--size:#54636B;--halo:#fff;--ring:#000;--dot:#1F7BFD;color-scheme:light dark;--line:#D3DBDE;--ink:#14222C;--soft:#50606A;--go:#1B5E8C;--deep:#12476B;--art:#24404D;--bg:#E8EEF1;--even:205;--even-s:38%;--odd:215;--odd-s:12%}
-/* dark, when the system asks for it: only the controls change, the pattern keeps its colours and its white paper */
-@media(prefers-color-scheme:dark){:root{--card:#15212A;--go-ink:#06202F;--on:#DCE8EF;--on-ink:#10202A;--tick:#5CB2E8;--sum:#B4C4CD;--dim:#7F919B;--flat:#121C23;--knob:#7E929D;--veil:#0B1116e0;--warn:#4A2A17;--warn-ink:#FFD9C2;--lock1:#4A5D68;--lock2:#2A3944;--l98:14%;--l92:19%;--l84:26%;--l74:34%;--l30:78%;--sheet-line:#fff;--tile:#DCE5E9;--size:#B9C8D0;--line:#2F404B;--ink:#E3ECF1;--soft:#9DB0BB;--go:#5CB2E8;--deep:#A5D8F7;--bg:#26333B;--even-s:34%;--odd-s:14%}}
+/* the theme: --go for actions, sliders, dots and links, and two soft shades for the panel */
+:root{--card:#fff;--go-ink:#fff;--on:#14222C;--on-ink:#fff;--tick:#14222C;--sum:#43525A;--dim:#66747B;--flat:#F3F6F7;--knob:#6B7C84;--veil:#ffffffe0;--warn:#F9DFD2;--warn-ink:#5B2207;--lock1:#B4C0C5;--lock2:#DCE3E6;--l98:98%;--l92:92%;--l84:84%;--l74:74%;--l30:30%;--sheet-line:#A9B6BB;--tile:#E8EEF1;--size:#54636B;--halo:#fff;--ring:#000;--dot:#1F7BFD;color-scheme:light;--line:#D3DBDE;--ink:#14222C;--soft:#50606A;--go:#1B5E8C;--deep:#12476B;--bg:#E8EEF1;--even:205;--even-s:38%;--odd:215;--odd-s:12%}
+/* dark, see theme.js: only the controls change, the pattern keeps its colours */
+:root[data-theme=dark]{color-scheme:dark;--card:#15212A;--go-ink:#06202F;--on:#DCE8EF;--on-ink:#10202A;--tick:#5CB2E8;--sum:#B4C4CD;--dim:#7F919B;--flat:#121C23;--knob:#7E929D;--veil:#0B1116e0;--warn:#4A2A17;--warn-ink:#FFD9C2;--lock1:#4A5D68;--lock2:#2A3944;--l98:14%;--l92:19%;--l84:26%;--l74:34%;--l30:78%;--sheet-line:#fff;--tile:#DCE5E9;--size:#B9C8D0;--line:#2F404B;--ink:#E3ECF1;--soft:#9DB0BB;--go:#5CB2E8;--deep:#A5D8F7;--bg:#26333B;--even-s:34%;--odd-s:14%}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums;height:100dvh;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 380px 78px}
@@ -67,6 +67,7 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
 .hd[aria-expanded=true]::after{transform:rotate(45deg) translate(-2px,-2px)}
 .bd{padding:10px 16px 14px;display:flex;flex-direction:column;gap:6px}
 .bd h3{margin-top:4px;font-size:13px}
+#colbox{display:flex;flex-direction:column;gap:6px}
 .off{opacity:.45;pointer-events:none}
 .sec.flash .hdw{animation:fl 1s}
 @keyframes fl{0%,50%{background:hsl(var(--h) var(--s) var(--l74))}}

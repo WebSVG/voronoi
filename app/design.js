@@ -5,7 +5,7 @@ export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d:
 export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], tool: [0, 50], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
 const ONE_OF = { unit: ['mm', 'cm', 'in'], shape: ['rect', 'round', 'arch', 'leaf', 'custom'], density: ['even', 'left', 'top', 'centre', 'edge', 'picture'], look: ['frame', 'pieces', 'lines'] };
 export const WHITE = '#ffffff';
-export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 1, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, tool: 0, look: 'pieces', colours: 0, tint: '#d3cfdd', paper: WHITE, seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
+export const FIRST = { w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, even: 1, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, tool: 0, look: 'pieces', colours: 0, tint: '#d3cfdd', frame: null, seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, pts: null };
 const PLACING = ['shape', 'custom', 'count', 'even', 'density', 'contrast', 'picture', 'seed', 'relax'];
 
 const mmPts = (d) => d.pts.map(([u, v]) => [u * d.w, v * d.h]);
@@ -32,8 +32,8 @@ const hex = (h, s, l) => '#' + [0, 8, 4].map((n) => { const k = (n + h / 30) % 1
 // one colour for all pieces, or a new random set for each number above 0
 export const colour = (d) => (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
 
-// is a colour like #1b2932 dark, so that lines on it have to be light?
-export const isDark = (c) => [0.299, 0.587, 0.114].reduce((sum, k, i) => sum + k * parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16), 0) < 110;
+// the frame between and around the cells: until a colour is picked, white for pieces and dark for a frame
+export const frameColour = (d) => d.frame || (d.look === 'frame' ? '#24404d' : WHITE);
 
 // ---- reading designs from files and links: nothing is trusted ----
 const num = (v, [a, b]) => typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : undefined;
@@ -44,7 +44,7 @@ export const check = (raw) => {
   for (const k in LIM) { const v = num(raw[k], LIM[k]); if (v !== undefined) d[k] = ['count', 'even', 'relax', 'seed', 'round', 'colours'].includes(k) ? Math.round(v) : v; }
   for (const k in ONE_OF) if (ONE_OF[k].includes(raw[k])) d[k] = raw[k];
   for (const k of ['lock', 'centres', 'borders', 'fx', 'edited']) if (typeof raw[k] === 'boolean') d[k] = raw[k];
-  for (const k of ['tint', 'paper']) if (/^#[0-9a-f]{6}$/i.test(raw[k])) d[k] = raw[k].toLowerCase();
+  for (const k of ['tint', 'frame']) if (/^#[0-9a-f]{6}$/i.test(raw[k])) d[k] = raw[k].toLowerCase();
   const c = raw.custom; if (c && Array.isArray(c.rings) && c.rings.length && c.rings.every((r) => Array.isArray(r) && r.length > 2 && r.every(point))) d.custom = { name: String(c.name || 'Outline').slice(0, 80), rings: c.rings };
   const p = raw.picture; if (p && p.w > 0 && p.h > 0 && p.w * p.h <= 65536 && Array.isArray(p.data) && p.data.length === p.w * p.h && p.data.every(Number.isFinite)) d.picture = { w: p.w, h: p.h, data: p.data };
   if (d.shape === 'custom' && !d.custom) d.shape = 'rect';

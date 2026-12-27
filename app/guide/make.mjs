@@ -1,7 +1,7 @@
 // Draws the pictures of both guides with the engine itself: node app/guide/make.mjs
 // Moving pictures are plain SVG: all frames are in the file and a small style shows them in turn.
 import { writeFileSync } from 'node:fs';
-import { check, work, colour } from '../design.js';
+import { check, work, colour, frameColour } from '../design.js';
 import { ringPath, toPath } from '../../engine/index.js';
 
 const BASE = { w: 120, h: 80, count: 14, even: 6, gap: 3.5, rim: 4, seed: 3 };
@@ -9,8 +9,7 @@ const short = (s) => s.replace(/\d+\.\d+/g, (v) => String(+(+v).toFixed(1))); //
 const circles = (d, r = 1.4) => d.pts.map(([u, v]) => `<circle cx="${u * d.w}" cy="${v * d.h}" r="${r}" fill="#1F7BFD" stroke="#000" stroke-width="1"/>`).join('');
 const draw = (o, dots = false) => {
   const d = check({ ...BASE, ...o }), out = work(d), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
-  const b = d.look === 'frame' ? `<path fill="#24404D" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`
-    : d.look === 'pieces' ? `<path fill="#fff" stroke="#A9B6BB" stroke-width=".5" d="${edge}"/>` + out.cells.map((c) => `<path fill="${colour(d)(c.i)}" fill-rule="evenodd" d="${cell(c)}"/>`).join('')
+  const b = d.look !== 'lines' ? `<path fill="${frameColour(d)}" stroke="#A9B6BB" stroke-width=".5" d="${edge}" fill-rule="evenodd"/>` + out.cells.map((c) => `<path fill="${colour(d)(c.i)}" fill-rule="evenodd" d="${cell(c)}"/>`).join('')
     : `<path fill="none" stroke="#17242B" stroke-width=".8" d="${edge}${out.lines.map(([p, q]) => `M${p[0]} ${p[1]}L${q[0]} ${q[1]}`).join('')}"/>`;
   return short(b + (dots ? circles(d) : ''));
 };

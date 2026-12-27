@@ -11,6 +11,7 @@ Plain JavaScript modules, no build step and no server code. Start a web server i
 | `sections.js` | The sections of the panel and their controls |
 | `tour.js` | The guide inside the editor, which lights up one function at a time |
 | `guide.html` | The long user guide on a page of its own. `guide/make.mjs` draws the pictures of both guides with the engine |
+| `theme.js` | Light, dark or as the system says, for the editor and the guide |
 | `main.js` | Drawing, panel, shortcuts, files, mouse and keys |
 
 Sizes are always mm inside. Units only change what is shown.

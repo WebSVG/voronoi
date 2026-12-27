@@ -1,12 +1,14 @@
 import { makeTour } from './tour.js';
 import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, isDark, WHITE } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, frameColour, WHITE } from './design.js';
 import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
 const svg = $('svg'), panel = $('panel'), rail = $('rail'), links = $('links');
 const store = { get: (k) => { try { return JSON.parse(localStorage.getItem('voronoi:' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('voronoi:' + k, JSON.stringify(v)); } catch { /* private window or full: work goes on */ } } };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const theme = globalThis.voronoiTheme || { get: () => 'system', set: () => {} }; // from theme.js
 
 // ---- design, undo and redo ----
 let d, tool = 'move', past = [], future = [], lastKey = null, lastAt = 0, parts = null, frame = 0, saveT, noteT;
@@ -24,10 +26,9 @@ const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearT
 let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null, spot = null; // spot: what a click would change: a place with Add, otherwise the number of a cell
 const paint = (n, stroke) => {
   const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
-  const paper = `<path d="${edge}" fill-rule="evenodd" fill="${n.paper}" style="stroke:var(--sheet-line)" stroke-width="${stroke / 2}"/>`;
-  if (n.look === 'frame') return `${paper}<path d="${edge}${out.cells.map(cell).join('')}" style="fill:${isDark(n.paper) ? '#A9C6D4' : 'var(--art)'}" fill-rule="evenodd"/>`;
-  if (n.look === 'lines') return `${paper}<path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="${isDark(n.paper) ? '#E1EAEE' : '#17242B'}" stroke-width="${stroke}"/>`;
-  const c = colour(n); return `${paper}${out.cells.map((p) => `<path fill="${c(p.i)}" fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
+  const sheet = (fill) => `<path d="${edge}" fill-rule="evenodd" fill="${fill}" style="stroke:var(--sheet-line)" stroke-width="${stroke / 2}"/>`;
+  if (n.look === 'lines') return `${sheet(WHITE)}<path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
+  const c = colour(n); return `${sheet(frameColour(n))}${out.cells.map((p) => `<path fill="${c(p.i)}" fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
 };
 const borders = (n) => work({ ...n, look: 'lines' }).lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
 const view = () => {
@@ -111,6 +112,7 @@ const toolNote = () => {
   const few = work(d).tooSmall, size = `${show(d.tool, d.unit)} ${d.unit}`;
   return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look === 'pieces' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
 };
+const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. The colour of its openings is only for the screen.' : frameColour(d) === WHITE ? 'The file has only the pieces. A white frame is not saved.' : 'The SVG also gets the frame colour, as one shape below the pieces.';
 // a tool locks the lower part of roundness; the design keeps the wish, so it comes back with a smaller tool
 const lock = () => d.tool && d.look !== 'lines' ? work(d).roundFrom : 0, roundness = () => Math.max(d.round, lock());
 const sync = () => {
@@ -123,7 +125,7 @@ const sync = () => {
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look !== 'pieces'); $('colnote').textContent = d.look === 'pieces' ? '' : 'Colours are only for Pieces.'; $('tint').value = d.tint; $('paper').value = d.paper; document.querySelector('[data-do=white]').setAttribute('aria-pressed', d.paper === WHITE); $('papernote').textContent = d.paper === WHITE ? 'White paper is only a help on the screen and is not saved.' : 'The SVG gets the paper as a shape of its own, named paper. DXF has no paper.'; document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); all('[data-theme-pick]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.themePick === theme.get())); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -194,7 +196,7 @@ addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden
 // a host page may bring its own way to save a file
 const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
 const fileName = (ext) => `voronoi-${show(d.w, d.unit)}x${show(d.h, d.unit)}${d.unit}.${ext}`;
-const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), paper: d.paper === WHITE ? null : d.paper, ink: isDark(d.paper) ? '#fff' : '#000', ...extra });
+const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), frame: d.look === 'pieces' && d.frame === WHITE ? null : d.frame, ...extra });
 const savePicture = async () => {
   const pad = d.disp + 2, text = svgText({ effects: { disp: d.disp, turb: d.turb / 1000 }, pad }), im = new Image(), url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
@@ -206,7 +208,7 @@ const savePicture = async () => {
 // ---- buttons, fields and keys ----
 const DO = {
   undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
-  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0 }), white: () => change('white', { paper: WHITE }), fxoff: () => change('fx', { fx: false }),
+  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0 }), white: () => change('white', { frame: WHITE }), fxoff: () => change('fx', { fx: false }),
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
   link: async () => {
@@ -226,6 +228,7 @@ document.addEventListener('click', (e) => {
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
   else if (x.tool) { tool = x.tool; spot = null; draw(); }
   else if (x.part) { const p = parts[x.part], name = d.custom.name; p.on = !p.on; if (!useParts(name)) p.on = true; }
+  else if (x.themePick) { theme.set(x.themePick); sync(); }
   else if (x.do) DO[x.do]();
 });
 const sized = (k, v) => { // width and height may be tied together
@@ -235,7 +238,7 @@ const sized = (k, v) => { // width and height may be tied together
 document.addEventListener('input', (e) => {
   const { k, n, check: c } = e.target.dataset;
   if (e.target.id === 'tint') change('tint', { tint: e.target.value, colours: 0 });
-  if (e.target.id === 'paper') change('paper', { paper: e.target.value });
+  if (e.target.id === 'frame') change('frame', { frame: e.target.value });
   if (c) change(c, { [c]: e.target.checked });
   if (k) change(k, { [k]: +e.target.value });
   if (!n) return;
@@ -325,6 +328,6 @@ const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.sl
 addEventListener('hashchange', () => { const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
 const saved = store.get('design');
-addEventListener('resize', arrange); arrange();
+addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => sync());
 d = linked() || (saved && check(saved)) || first();
 draw();

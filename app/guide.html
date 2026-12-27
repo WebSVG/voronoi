@@ -10,12 +10,14 @@
 <meta property="og:title" content="Voronoi editor user guide">
 <meta property="og:description" content="How to make a Voronoi pattern in real size: outlines, cells, bars, frames, pieces and lines, with moving pictures. For laser cutting, CNC, 3D printing and drawing.">
 <meta property="og:image" content="https://voronoi-editor.web.app/app/share.png">
+<meta name="color-scheme" content="light dark">
+<script src="theme.js"></script>
 <link rel="icon" href="../favicon.ico" sizes="32x32">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--page:#fff;--ink:#17242B;--top:#24404D;--link:#12476B;--line:#D3DBDE;--key:#F3F6F7;--tile:#E9EEF0}
-@media(prefers-color-scheme:dark){:root{--page:#15212A;--ink:#E3ECF1;--top:#0E171D;--link:#A5D8F7;--line:#2F404B;--key:#26333B;--tile:#DCE5E9}}
+:root{color-scheme:light;--page:#fff;--ink:#17242B;--top:#24404D;--link:#12476B;--line:#D3DBDE;--key:#F3F6F7;--tile:#E9EEF0}
+:root[data-theme=dark]{color-scheme:dark;--page:#15212A;--ink:#E3ECF1;--top:#0E171D;--link:#A5D8F7;--line:#2F404B;--key:#26333B;--tile:#DCE5E9}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 'Segoe UI',system-ui,-apple-system,Roboto,sans-serif}
 header{background:var(--top);color:#fff;padding:28px 20px 32px}
@@ -52,7 +54,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:1px 6px;font:inherit;
 </ol>
 <p>The shortcuts beside the panel jump to a section. The keys <kbd>1</kbd> to <kbd>7</kbd> do the same. A click on the title of a section closes or opens it. Your last design is still there when you come back in the same browser.</p>
 <p>In a wide window the controls are at the side. In a tall one they are below the drawing, one section at a time, and the shortcuts become tabs. The two small pictures above the drawing let you choose yourself. The editor remembers your choice until you click the one that suits your window again.</p>
-<p>The controls are light or dark, as your system or browser is set. The colours of your pattern stay the same.</p>
+<p>The editor is light or dark, as your system or browser is set. Under <b>More</b> you can choose <b>Light</b> or <b>Dark</b> yourself, and this guide follows. The colours of your pattern stay the same.</p>
 
 <h2>Frame, pieces or lines</h2>
 <div class="row">
@@ -61,7 +63,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:1px 6px;font:inherit;
 <figure><img src="guide/lines.svg" alt="Single lines between cells"><figcaption><b>Lines:</b> one single cut between cells, so nothing is cut twice.</figcaption></figure>
 </div>
 
-<p><b>Paper colour</b> is the colour behind the pattern, and it starts white. White paper is only a help on the screen. Any other colour is saved in the SVG as a shape of its own, named <i>paper</i>. Choose <b>White</b> again before you save a file for cutting. DXF never has paper.</p>
+<p>Every pattern has two colours. <b>Cells colour</b> is one colour for all cells, or random ones. <b>Frame colour</b> is for everything between and around the cells. An SVG of <b>pieces</b> has only the pieces, and also the frame as one shape below them if you pick a frame colour other than white. Choose <b>White</b> again before you save pieces for cutting. An SVG of a <b>frame</b> has only the frame, so its openings stay empty. Lines and DXF files have no colours.</p>
 
 <h2>Size</h2>
 <div class="row one">
