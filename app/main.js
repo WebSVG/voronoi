@@ -43,7 +43,7 @@ const draw = () => {
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(d, 1.4 * k)}</g>
   ${d.borders && d.look !== 'lines' ? `<path d="${borders(d)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(d)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
-  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#fff" stroke-width="${9 * k}" stroke-linecap="round"/><path d="${dot}" style="stroke:var(--go)" stroke-width="${6 * k}" stroke-linecap="round"/>` : ''}
+  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#000" stroke-width="${8 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#1F7BFD" stroke-width="${4 * k}" stroke-linecap="round"/>` : ''}
   <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
   ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
   sync();
@@ -53,7 +53,7 @@ const draw = () => {
 const LEN = new Set(['w', 'h', 'gap', 'rim', 'disp']), shade = SECTIONS.map((x, i) => i % 2 ? 'odd' : 'even'); // two shades take turns, shared by a section and its shortcut
 const closed = new Set(store.get('closed') || ['rare']);
 panel.innerHTML = SECTIONS.map((x, i) => `<section class="sec ${shade[i]}" id="sec-${x.id}" data-sec="${x.id}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
-rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${shade[i]}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22)}${x.r || x.t}</button>`).join('');
+rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${shade[i]}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22, x.fill)}${x.r || x.t}</button>`).join('');
 links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade[i]}" data-sec="${x.id}"/>`).join('');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const open = (id, on) => { $('bd-' + id).hidden = !on; $('hd-' + id).setAttribute('aria-expanded', on); closed[on ? 'delete' : 'add'](id); store.set('closed', [...closed]); };
@@ -84,8 +84,7 @@ const sync = () => {
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); $('bcol').disabled = d.look !== 'pieces'; $('colnote').textContent = d.look === 'pieces' ? 'Gives the pieces other colours.' : 'Only for Pieces.'; grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look];
-  
+  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look !== 'pieces'); $('colnote').textContent = d.look === 'pieces' ? '' : 'Colours are only for Pieces.'; $('tint').value = d.tint; document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look];
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -164,7 +163,7 @@ const savePicture = async () => {
 // ---- buttons, fields and keys ----
 const DO = {
   undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
-  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), fxoff: () => change('fx', { fx: false }),
+  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0 }), fxoff: () => change('fx', { fx: false }),
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
   link: async () => {
@@ -190,6 +189,7 @@ const sized = (k, v) => { // width and height may be tied together
 };
 document.addEventListener('input', (e) => {
   const { k, n, check: c } = e.target.dataset;
+  if (e.target.id === 'tint') change('tint', { tint: e.target.value, colours: 0 });
   if (c) change(c, { [c]: e.target.checked });
   if (k) change(k, { [k]: +e.target.value });
   if (!n) return;

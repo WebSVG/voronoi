@@ -31,6 +31,8 @@ main{display:flex;flex-direction:column;min-height:0;position:relative}
 input[type=range]{accent-color:var(--go);width:100%;margin:0;height:24px;cursor:pointer}
 .r{display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:10px;align-items:center;min-height:36px}
 .f{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+input[type=color]{width:44px;height:36px;padding:3px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+#colnote{min-height:1.4em}
 .sp{justify-content:space-between}
 .grow{flex:1 1 0}
 .c{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
