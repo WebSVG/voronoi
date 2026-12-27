@@ -1,6 +1,6 @@
 import { makeTour } from './tour.js';
 import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, FIRST, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink } from './design.js';
 import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
@@ -30,10 +30,10 @@ const paint = (n, stroke) => {
 };
 const borders = (n) => work({ ...n, look: 'lines' }).lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
 const view = () => {
-  const b = svg.getBoundingClientRect(), bw = Math.max(120, b.width), bh = Math.max(100, b.height), m = 46;
-  const u = Math.max(d.w / Math.max(60, bw - 2 * m), d.h / Math.max(50, bh - 2 * m));
+  const b = svg.getBoundingClientRect(), bw = Math.max(120, b.width), bh = Math.max(100, b.height), [l, r, t, m] = bw < 480 || bh < 420 ? [28, 22, 28, 36] : [46, 46, 46, 46]; // room for the sizes, the handles and the links below
+  const u = Math.max(d.w / Math.max(60, bw - l - r), d.h / Math.max(50, bh - t - m));
   if (drag && drag.g) return { ...drag.V, bw, bh, fit: u };
-  return zoom ? { ...zoom, bw, bh, fit: u } : { u, x: -(bw * u - d.w) / 2, y: -(bh * u - d.h) / 2, bw, bh, fit: u };
+  return zoom ? { ...zoom, bw, bh, fit: u } : { u, x: -((bw + l - r) * u - d.w) / 2, y: -((bh + t - m) * u - d.h) / 2, bw, bh, fit: u };
 };
 const CURSOR = { x: 'ew-resize', y: 'ns-resize' };
 const HANDLES = [['x', 1, 0, 0, 'Drag to change the width'], ['y', 0, 1, 90, 'Drag to change the height']];
@@ -46,14 +46,16 @@ const preview = () => {
   const n = { ...d, pts: [...d.pts, [spot[0] / d.w, spot[1] / d.h]] };
   return { n, i: d.pts.length };
 };
+// a cell centre in pixels: smaller on a small screen and where the cells are small
+const dotSize = (n, k) => Math.min(small() ? 5.5 : 8, Math.max(3, 0.16 * Math.sqrt(regionArea(region(n)) / n.pts.length) / k));
 const draw = () => {
-  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
+  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(n, 1.4 * k)}</g>
   ${mark !== undefined ? `<path id="next" class="${tool}" d="${shapeOf(n, mark)}" fill-rule="evenodd"/>` : ''}
   ${d.borders && d.look !== 'lines' ? `<path d="${borders(n)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(n)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
-  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#000" stroke-width="${8 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#1F7BFD" stroke-width="${4 * k}" stroke-linecap="round"/>` : ''}
+  ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#000" stroke-width="${size * k}" stroke-linecap="round"/><path d="${dot}" stroke="#1F7BFD" stroke-width="${size / 2 * k}" stroke-linecap="round"/>` : ''}
   <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
   ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
   sync();
@@ -68,8 +70,11 @@ links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade
 // Two modes: controls at the side, or below the drawing with one section at a time. The shape of the window decides.
 // A click on the other mode wins and is remembered. A click on the mode that suits the window gives the choice back to it.
 let picked = store.get('controls'), tab = 'size';
-const wide = matchMedia('(min-width:821px)'), suits = () => innerWidth < innerHeight * 1.25 ? 'under' : 'side'; // phones have a layout of their own
-const mode = () => ['side', 'under'].includes(picked) ? picked : suits(), tabs = () => wide.matches && mode() === 'under';
+const phone = matchMedia('(max-width:820px) and (max-aspect-ratio:5/4),(max-width:559px)'), low = matchMedia('(max-height:500px)'), small = () => Math.min(innerWidth, innerHeight) < 600;
+// a small screen starts with fewer cells, and an upright one with a square, which uses more of its work area
+const first = () => check(!small() ? {} : innerWidth < innerHeight ? { w: 150, h: 150, count: 25 } : { count: 30 });
+const suits = () => innerWidth < innerHeight * 1.25 ? 'under' : 'side'; // phones have a layout of their own
+const mode = () => low.matches ? 'side' : ['side', 'under'].includes(picked) ? picked : suits(), tabs = () => !phone.matches && mode() === 'under';
 const arrange = () => {
   const below = tabs(), corner = $('corner'); document.body.dataset.mode = below ? 'under' : 'side';
   all('button[data-mode]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.mode === mode()));
@@ -208,7 +213,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(check({})), guide: () => guide()
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide()
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
@@ -294,5 +299,5 @@ addEventListener('hashchange', () => { const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
 const saved = store.get('design');
 addEventListener('resize', arrange); arrange();
-d = linked() || (saved && check(saved)) || check({ ...FIRST });
+d = linked() || (saved && check(saved)) || first();
 draw();
