@@ -188,7 +188,8 @@ const DO = {
   saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(check({})), guide: () => guide()
 };
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+  const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
+  if (b.href) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); } // a plain link for search engines and for a new tab
   if (x.t) { const on = $('bd-' + x.t).hidden; open(x.t, on); if (on) reveal(x.t); track(); }
   else if (x.mode) { picked = x.mode === suits() ? null : x.mode; store.set('controls', picked); arrange(); }
   else if (x.j) jump(x.j);

@@ -1,6 +1,6 @@
 # The new Voronoi editor
 
-Plain JavaScript modules, no build step and no server code. Start a web server in the root folder of the repository and open `/app/`:
+Plain JavaScript modules, no build step and no server code. Start a web server in the root folder of the repository and open its main page. `index.html` in the root folder is the page of the editor, and `app/index.html` only leads there:
 
     python -m http.server 8080 --bind 127.0.0.1
 

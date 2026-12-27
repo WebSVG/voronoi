@@ -11,7 +11,7 @@ main{display:flex;flex-direction:column;min-height:0;position:relative}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
 .bar h1{font-size:16px}
 .bar .seg,.bar .seg button{flex:none}
-.b.guide{display:inline-flex;align-items:center;gap:7px;margin:0 auto 0 8px;border-color:var(--go);background:hsl(var(--even) var(--even-s) 92%);color:var(--deep);font-weight:600}.b.guide:hover{background:var(--go);border-color:var(--go);color:#fff}
+.b.guide{display:inline-flex;align-items:center;gap:7px;margin:0 auto 0 8px;text-decoration:none;border-color:var(--go);background:hsl(var(--even) var(--even-s) 92%);color:var(--deep);font-weight:600}.b.guide:hover{background:var(--go);border-color:var(--go);color:#fff}
 #corner{position:absolute;left:12px;bottom:10px;display:flex;gap:16px}#corner a{display:inline-flex;align-items:center;gap:6px;color:var(--soft);line-height:28px;text-decoration:none}#corner a:hover{color:var(--ink);text-decoration:underline}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #stage{flex:1 1 0;min-height:0;position:relative}
@@ -100,7 +100,7 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
  main{grid-area:1/1}#rail{grid-area:2/1;flex-direction:row;padding:4px 6px 0;border-top:1px solid var(--line)}
  #rail button{flex:1 1 0;min-width:0;padding-inline:0;font-size:11px;border-radius:8px 8px 0 0}
  aside{grid-area:3/1;border-left:0}#panel{margin-right:0}#links{display:none}
- .bar{padding:6px 10px}.b.guide{margin-left:0}#star span:not(.sr),#star .out{display:none}.bar h1{display:none}
+ .bar{padding:6px 10px}.b.guide{margin-left:0}#star span:not(.sr),#star .out{display:none}.bar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 /* controls below the drawing: the shortcuts are tabs and one section has the full width */
 .modes button{display:grid;place-items:center}
