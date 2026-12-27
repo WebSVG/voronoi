@@ -22,15 +22,15 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="app/icon-180.png">
-<script src="app/theme.js"></script>
-<link rel="stylesheet" href="app/style.css">
+<script src="app/theme.js?v=2"></script>
+<link rel="stylesheet" href="app/style.css?v=2">
 </head>
 <body>
 <main>
  <div class="bar">
   <h1>Voronoi editor</h1>
   <a class="b guide" href="app/guide.html" data-do="guide"><svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M9 3.2C7 1.6 4.4 1.2 1 1.4V13.2C4.4 13 7 13.4 9 15C11 13.4 13.6 13 17 13.2V1.4C13.6 1.2 11 1.6 9 3.2ZM9 3.2V15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="w">User guide</span></a>
-  <button class="b" id="look" data-do="look"><svg data-look="light" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="3.4" fill="currentColor"/><path d="M9 1V3M9 15V17M1 9H3M15 9H17M3.3 3.3L4.8 4.8M13.2 13.2L14.7 14.7M3.3 14.7L4.8 13.2M13.2 4.8L14.7 3.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><svg data-look="dark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M15.5 11.2A7 7 0 0 1 6.8 2.5A7 7 0 1 0 15.5 11.2Z" fill="currentColor"/></svg><svg data-look="system" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 2A7 7 0 0 1 9 16Z" fill="currentColor"/></svg></button>
+  <button class="b" id="look" data-do="look"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 2A7 7 0 0 1 9 16Z" fill="currentColor"/></svg></button>
   <div class="seg" role="group" aria-label="Edit cells on the drawing"><button data-tool="move">Move</button><button data-tool="add">Add</button><button data-tool="remove">Remove</button></div>
   <button class="b" data-do="undo" title="Undo"><svg class="i" width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M6 1.5L2 5.5L6 9.5M2.5 5.5H11A4.5 4.5 0 0 1 11 14.5H7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="w">Undo</span></button><button class="b" data-do="redo" title="Redo"><svg class="i" width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M12 1.5L16 5.5L12 9.5M15.5 5.5H7A4.5 4.5 0 0 0 7 14.5H11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="w">Redo</span></button><button class="b" data-do="fit" id="fit" hidden>Fit</button>
   <div class="seg modes" role="group" aria-label="Where the controls are"><button data-mode="side" title="Controls at the side" aria-label="Controls at the side"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 1H19V15H1Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1H19V15H12Z" fill="currentColor"/></svg></button><button data-mode="under" title="Controls below the drawing" aria-label="Controls below the drawing"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 1H19V15H1Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1 9H19V15H1Z" fill="currentColor"/></svg></button></div>
@@ -46,6 +46,6 @@
 </aside>
 <div id="drop" hidden>Drop an SVG outline, a picture or a saved design</div>
 <input type="file" id="file" hidden>
-<script type="module" src="app/main.js"></script>
+<script type="module" src="app/main.js?v=2"></script>
 </body>
 </html>
