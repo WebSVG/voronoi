@@ -21,7 +21,7 @@ const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 
 const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { $('note').hidden = true; }, 6000); };
 
 // ---- drawing ----
-let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null;
+let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null, spot = null; // spot: where the mouse would add a cell
 const paint = (n, stroke) => {
   const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
   if (n.look === 'frame') return `<path d="${edge}${out.cells.map(cell).join('')}" style="fill:var(--art)" fill-rule="evenodd"/>`;
@@ -37,12 +37,19 @@ const view = () => {
 };
 const CURSOR = { x: 'ew-resize', y: 'ns-resize' };
 const HANDLES = [['x', 1, 0, 0, 'Drag to change the width'], ['y', 0, 1, 90, 'Drag to change the height']];
+// the design as it would be after a click with Add, and the shape of the new cell
+const preview = () => {
+  if (tool !== 'add' || !spot || drag || d.pts.length >= LIM.count[1] || !inside(spot, region(d))) return null;
+  const n = { ...d, pts: [...d.pts, [spot[0] / d.w, spot[1] / d.h]] }, c = work(n.look === 'lines' ? { ...n, look: 'pieces', gap: 0, round: 0 } : n).cells.find((x) => x.i === d.pts.length);
+  return { n, cell: c ? c.paths.map((p) => toPath(p)).join('') : '' };
+};
 const draw = () => {
-  V = view(); const k = V.u, dot = d.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
+  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
-  <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(d, 1.4 * k)}</g>
-  ${d.borders && d.look !== 'lines' ? `<path d="${borders(d)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(d)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
+  <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(n, 1.4 * k)}</g>
+  ${next ? `<path id="next" d="${next.cell}" fill="#1F7BFD" fill-opacity=".35" fill-rule="evenodd"/>` : ''}
+  ${d.borders && d.look !== 'lines' ? `<path d="${borders(n)}" fill="none" stroke="#fff" stroke-width="${3.4 * k}"/><path d="${borders(n)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
   ${d.centres || tool !== 'move' ? `<path d="${dot}" stroke="#000" stroke-width="${8 * k}" stroke-linecap="round"/><path d="${dot}" stroke="#1F7BFD" stroke-width="${4 * k}" stroke-linecap="round"/>` : ''}
   <g fill="#54636B" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
   ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
@@ -199,7 +206,7 @@ document.addEventListener('click', (e) => {
   else if (x.j) jump(x.j);
   else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
-  else if (x.tool) { tool = x.tool; draw(); }
+  else if (x.tool) { tool = x.tool; spot = null; draw(); }
   else if (x.part) { const p = parts[x.part], name = d.custom.name; p.on = !p.on; if (!useParts(name)) p.on = true; }
   else if (x.do) DO[x.do]();
 });
@@ -241,13 +248,13 @@ svg.addEventListener('pointerdown', (e) => {
   const p = at(e), grip = e.target.closest('[data-g]'), g = grip && grip.dataset.g, hold = (x) => { drag = x; svg.setPointerCapture(e.pointerId); };
   if (g) { svg.style.cursor = CURSOR[g]; hold({ g, p, w: d.w, h: d.h, V }); return; }
   if (e.button === 1 || !inside(p, region(d))) { e.preventDefault(); hold({ pan: [e.clientX, e.clientY], V }); return; }
-  if (tool === 'add') { if (d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
+  if (tool === 'add') { spot = null; if (d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
   let i = 0, bd = Infinity; d.pts.forEach((q, j) => { const l = Math.hypot(q[0] * d.w - p[0], q[1] * d.h - p[1]); if (l < bd) { bd = l; i = j; } });
   if (tool === 'remove') { if (d.pts.length > LIM.count[0]) { const pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: pts.length, edited: true }); } return; }
   hold({ i, off: [d.pts[i][0] * d.w - p[0], d.pts[i][1] * d.h - p[1]], key: 'pt' + Date.now() });
 });
 svg.addEventListener('pointermove', (e) => {
-  if (!drag) return;
+  if (!drag) { if (tool === 'add' && e.pointerType !== 'touch') { spot = at(e); later(); } return; }
   if (drag.pan) { zoom = { u: drag.V.u, x: drag.V.x - (e.clientX - drag.pan[0]) * drag.V.u, y: drag.V.y - (e.clientY - drag.pan[1]) * drag.V.u }; later(); return; }
   const p = at(e);
   if (drag.g) {
@@ -256,6 +263,7 @@ svg.addEventListener('pointermove', (e) => {
     lastAt = Infinity; // the whole drag is one undo step
   } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
 });
+svg.addEventListener('pointerleave', () => { if (spot) { spot = null; later(); } });
 const drop = () => { if (!drag) return; drag = null; svg.style.cursor = ''; lastKey = null; lastAt = 0; later(); };
 svg.addEventListener('pointerup', drop); svg.addEventListener('pointercancel', drop); svg.addEventListener('lostpointercapture', drop);
 svg.addEventListener('wheel', (e) => {
