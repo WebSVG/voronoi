@@ -5,5 +5,7 @@
   const show = () => { document.documentElement.dataset.theme = pick === 'system' ? dark.matches ? 'dark' : 'light' : pick; };
   read(); show(); dark.addEventListener('change', show);
   addEventListener('storage', (e) => { if (!e.key || e.key === key) { read(); show(); dispatchEvent(new Event('themepick')); } }); // changed in another tab
-  globalThis.voronoiTheme = { get: () => pick, set: (v) => { pick = v; try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* only for now */ } show(); } };
+  // one button goes through all three; the first click away from the system always changes something
+  const next = () => { const order = dark.matches ? ['system', 'light', 'dark'] : ['system', 'dark', 'light']; return order[(order.indexOf(pick) + 1) % 3]; };
+  globalThis.voronoiTheme = { get: () => pick, next, set: (v) => { pick = v; try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* only for now */ } show(); } };
 })();

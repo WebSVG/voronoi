@@ -13,7 +13,8 @@ main{display:flex;flex-direction:column;min-height:0;position:relative}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
 .bar h1{font-size:16px}
 .bar .seg,.bar .seg button{flex:none}
-.b.guide{display:inline-flex;align-items:center;gap:7px;margin:0 auto 0 8px;text-decoration:none;border-color:var(--go);background:hsl(var(--even) var(--even-s) var(--l92));color:var(--deep);font-weight:600}.b.guide:hover{background:var(--go);border-color:var(--go);color:var(--go-ink)}
+.b.guide{display:inline-flex;align-items:center;gap:7px;margin:0 0 0 8px;text-decoration:none;border-color:var(--go);background:hsl(var(--even) var(--even-s) var(--l92));color:var(--deep);font-weight:600}.b.guide:hover{background:var(--go);border-color:var(--go);color:var(--go-ink)}
+#look{display:grid;place-items:center;width:38px;padding:0;margin-right:auto}#look svg{display:none}#look[data-pick=light] [data-look=light],#look[data-pick=dark] [data-look=dark],#look[data-pick=system] [data-look=system]{display:block}
 #corner{position:absolute;left:12px;bottom:10px;display:flex;gap:16px}#corner a{display:inline-flex;align-items:center;gap:6px;color:var(--soft);line-height:28px;text-decoration:none}#corner a:hover{color:var(--ink);text-decoration:underline}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #stage{flex:1 1 0;min-height:0;position:relative}
@@ -121,9 +122,13 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
  .bar .b{padding:0 9px}.bar .seg button{padding:0 8px}
  #fit{position:absolute;right:8px;bottom:8px;z-index:1}#corner{left:8px;bottom:4px}
 }
+@media(min-width:1001px) and (max-width:1200px){body[data-mode=side] .bar button .i{display:block}body[data-mode=side] .bar button .w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media(max-width:350px),(max-width:740px) and (max-height:500px){.bar{gap:4px;padding-inline:4px}.bar .seg button{padding:0 5px}.bar .b{padding:0 7px}.bar #look{width:34px;padding:0}}
+@media(max-width:660px) and (max-height:500px){.bar .seg button{padding:0 3px}}
+@media(min-width:1001px) and (max-width:1160px){body[data-mode=side] .bar{gap:6px;padding-inline:8px}body[data-mode=side] .bar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}body[data-mode=side] .b.guide{margin-left:0}}
 body[data-mode=under]{grid-template:minmax(0,1fr) auto 196px/minmax(0,1fr) auto}
 body[data-mode=under] main{grid-area:1/1/2/3}
-body[data-mode=under] #corner{position:static;margin:0 auto 0 8px}body[data-mode=under] .b.guide{margin-right:0}
+body[data-mode=under] #corner{position:static;margin:0 auto 0 8px}body[data-mode=under] #look{margin-right:0}
 body[data-mode=under] aside{display:contents}body[data-mode=under] #links{display:none}
 body[data-mode=under] #rail{grid-area:2/1;flex-direction:row;padding:6px 0 0 6px;border-top:1px solid var(--line)}
 body[data-mode=under] #rail button{flex:1 1 0;min-height:52px;border-radius:8px 8px 0 0;white-space:nowrap}

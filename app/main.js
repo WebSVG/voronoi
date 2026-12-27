@@ -8,7 +8,8 @@ const svg = $('svg'), panel = $('panel'), rail = $('rail'), links = $('links');
 const store = { get: (k) => { try { return JSON.parse(localStorage.getItem('voronoi:' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('voronoi:' + k, JSON.stringify(v)); } catch { /* private window or full: work goes on */ } } };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const theme = globalThis.voronoiTheme || { get: () => 'system', set: () => {} }; // from theme.js
+const theme = globalThis.voronoiTheme || { get: () => 'system', next: () => 'system', set: () => {} }; // from theme.js
+const THEME = { light: 'Light', dark: 'Dark', system: 'As your system' };
 
 // ---- design, undo and redo ----
 let d, tool = 'move', past = [], future = [], lastKey = null, lastAt = 0, parts = null, frame = 0, saveT, noteT;
@@ -80,7 +81,7 @@ const mode = () => low.matches ? 'side' : ['side', 'under'].includes(picked) ? p
 const arrange = () => {
   const below = tabs(), corner = $('corner'); document.body.dataset.mode = below ? 'under' : 'side';
   all('button[data-mode]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.mode === mode()));
-  if (below !== !$('stage').contains(corner)) below ? document.querySelector('.guide').after(corner) : $('stage').append(corner);
+  if (below !== !$('stage').contains(corner)) below ? $('look').after(corner) : $('stage').append(corner);
   for (const x of SECTIONS) { const on = below || !closed.has(x.id); $('bd-' + x.id).hidden = !on; $('hd-' + x.id).setAttribute('aria-expanded', on); $('sec-' + x.id).classList.toggle('on', x.id === tab); }
   track();
 };
@@ -125,7 +126,7 @@ const sync = () => {
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); all('[data-theme-pick]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.themePick === theme.get())); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); $('look').dataset.pick = theme.get(); $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -216,7 +217,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide()
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
@@ -228,7 +229,6 @@ document.addEventListener('click', (e) => {
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
   else if (x.tool) { tool = x.tool; spot = null; draw(); }
   else if (x.part) { const p = parts[x.part], name = d.custom.name; p.on = !p.on; if (!useParts(name)) p.on = true; }
-  else if (x.themePick) { theme.set(x.themePick); sync(); }
   else if (x.do) DO[x.do]();
 });
 const sized = (k, v) => { // width and height may be tied together
