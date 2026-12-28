@@ -1,6 +1,7 @@
 import { makeTour } from './tour.js';
+import { makeLibrary, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, frameColour, WHITE } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, WHITE } from './design.js';
 import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
@@ -126,10 +127,10 @@ const sync = () => {
   all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
   all('[data-check]').forEach((e) => { e.checked = d[e.dataset.check]; });
   all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
-  document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom');
+  const ours = d.shape === 'custom' && titled(d.custom.name); document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !ours); document.querySelector('[data-do=library]').setAttribute('aria-pressed', ours);
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.density === 'even'); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.follow || d.density === 'even'); grey('densitybox', d.follow); grey('evenbox', d.follow); grey('relaxbox', d.follow); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -146,7 +147,7 @@ const ideasSoon = () => { if (ideaFor === d) return; clearTimeout(ideaT); ideaT 
 const ideas = () => {
   if (ideaFor === d) return; ideaFor = d; const run = ++ideaRun, from = d, box = document.querySelector('.ideas');
   const around = ['even', 'centre', 'left', 'edge', 'top'];
-  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
+  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], d.follow ? ['Free cells', { follow: false }] : d.shape === 'custom' ? ['Follow outline', { follow: true }] : ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
   if (box.childElementCount !== 6) box.innerHTML = ideaList.map((_, i) => `<button data-i="${i}"></button>`).join('');
   const one = (i) => { if (run !== ideaRun || i > 5) return; const [t, p] = ideaList[i], n = edit(from, p); ideaList[i][2] = n; box.children[i].innerHTML = `<svg viewBox="0 0 ${n.w} ${n.h}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 90)}</svg>${t}`; setTimeout(one, 0, i + 1); };
   one(0);
@@ -182,7 +183,7 @@ const openPicture = async (f) => {
     const im = await createImageBitmap(f), k = Math.min(1, 160 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
     const px = g.getImageData(0, 0, c.width, c.height).data, data = Array.from({ length: c.width * c.height }, (_, i) => Math.round(px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114));
-    change('picture' + Date.now(), { density: 'picture', picture: { w: c.width, h: c.height, data } }); say('Dark areas of the picture now get smaller cells.');
+    change('picture' + Date.now(), { follow: false, density: 'picture', picture: { w: c.width, h: c.height, data } }); say('Dark areas of the picture now get smaller cells.');
   } catch { say('This picture could not be read.'); }
 };
 const openDesign = async (f) => { let n = null; try { n = fromFile(await f.text()); } catch { /* told below */ } load(n, 'This is not a saved design or seeds file.'); };
@@ -220,7 +221,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
@@ -262,6 +263,8 @@ const sizes = new ResizeObserver(track); all('.sec').forEach((e) => sizes.observ
 const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observe($('stage'));
 
 const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !$('bd-' + id).hidden, panel, tabs });
+
+const library = makeLibrary(async (ref) => { try { load(fromLibrary(await read(ref), ref, { unit: d.unit }), 'This design could not be read.'); } catch (e) { console.error(e); say('This design could not be loaded. Check your connection and try again.'); } });
 
 // ---- mouse and touch on the drawing ----
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
@@ -328,9 +331,12 @@ svg.addEventListener('wheel', (e) => {
 
 // ---- start: a link first, then the last design, then a fresh one ----
 const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.slice(3)) : null;
-addEventListener('hashchange', () => { const n = linked(); if (n) load(n); });
+// a link to a design of the library loads it first
+const openLibraryLink = async () => { const l = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3)); if (!l) return false; try { if (!known(l.ref)) throw new Error('unknown ' + l.ref); load(fromLibrary(await read(l.ref), l.ref, l.set)); past = []; sync(); } catch (e) { console.error(e); say('The design of this link could not be loaded.'); } return true; };
+addEventListener('hashchange', async () => { if (await openLibraryLink()) return; const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
 const saved = store.get('design');
 addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => sync());
-d = linked() || (saved && check(saved)) || first();
-draw();
+const atStart = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3));
+d = (!atStart && linked()) || (saved && check(saved)) || first();
+draw(); if (atStart) openLibraryLink();

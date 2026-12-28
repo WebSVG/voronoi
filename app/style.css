@@ -1,7 +1,7 @@
 /* the theme: --go for actions, sliders, dots and links, and two soft shades for the panel */
-:root{--card:#fff;--go-ink:#fff;--on:#14222C;--on-ink:#fff;--tick:#14222C;--sum:#43525A;--dim:#66747B;--flat:#F3F6F7;--knob:#6B7C84;--veil:#ffffffe0;--warn:#F9DFD2;--warn-ink:#5B2207;--lock1:#B4C0C5;--lock2:#DCE3E6;--l98:98%;--l92:92%;--l84:84%;--l74:74%;--l30:30%;--sheet-line:#A9B6BB;--tile:#E8EEF1;--size:#54636B;--halo:#fff;--ring:#000;--dot:#1F7BFD;color-scheme:light;--line:#D3DBDE;--ink:#14222C;--soft:#50606A;--go:#1B5E8C;--deep:#12476B;--bg:#E8EEF1;--even:205;--even-s:38%;--odd:215;--odd-s:12%}
+:root{--paper:#EEF0EA;--card:#fff;--go-ink:#fff;--on:#14222C;--on-ink:#fff;--tick:#14222C;--sum:#43525A;--dim:#66747B;--flat:#F3F6F7;--knob:#6B7C84;--veil:#ffffffe0;--warn:#F9DFD2;--warn-ink:#5B2207;--lock1:#B4C0C5;--lock2:#DCE3E6;--l98:98%;--l92:92%;--l84:84%;--l74:74%;--l30:30%;--sheet-line:#A9B6BB;--tile:#E8EEF1;--size:#54636B;--halo:#fff;--ring:#000;--dot:#1F7BFD;color-scheme:light;--line:#D3DBDE;--ink:#14222C;--soft:#50606A;--go:#1B5E8C;--deep:#12476B;--bg:#E8EEF1;--even:205;--even-s:38%;--odd:215;--odd-s:12%}
 /* dark, see theme.js: only the controls change, the pattern keeps its colours */
-:root[data-theme=dark]{color-scheme:dark;--card:#15212A;--go-ink:#06202F;--on:#DCE8EF;--on-ink:#10202A;--tick:#5CB2E8;--sum:#B4C4CD;--dim:#7F919B;--flat:#121C23;--knob:#7E929D;--veil:#0B1116e0;--warn:#4A2A17;--warn-ink:#FFD9C2;--lock1:#4A5D68;--lock2:#2A3944;--l98:14%;--l92:19%;--l84:26%;--l74:34%;--l30:78%;--sheet-line:#fff;--tile:#DCE5E9;--size:#B9C8D0;--line:#2F404B;--ink:#E3ECF1;--soft:#9DB0BB;--go:#5CB2E8;--deep:#A5D8F7;--bg:#26333B;--even-s:34%;--odd-s:14%}
+:root[data-theme=dark]{color-scheme:dark;--paper:#DFE3DC;--card:#15212A;--go-ink:#06202F;--on:#DCE8EF;--on-ink:#10202A;--tick:#5CB2E8;--sum:#B4C4CD;--dim:#7F919B;--flat:#121C23;--knob:#7E929D;--veil:#0B1116e0;--warn:#4A2A17;--warn-ink:#FFD9C2;--lock1:#4A5D68;--lock2:#2A3944;--l98:14%;--l92:19%;--l84:26%;--l74:34%;--l30:78%;--sheet-line:#fff;--tile:#DCE5E9;--size:#B9C8D0;--line:#2F404B;--ink:#E3ECF1;--soft:#9DB0BB;--go:#5CB2E8;--deep:#A5D8F7;--bg:#26333B;--even-s:34%;--odd-s:14%}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums;height:100dvh;overflow:hidden;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 380px 78px}
@@ -41,7 +41,18 @@ input[type=color]{width:44px;height:36px;padding:3px;border:1px solid var(--line
 .c{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
 .c input{width:18px;height:18px;margin:0;accent-color:var(--tick);cursor:pointer}
 .two{min-height:2.8em}
-.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+/* the shape library: a wide button with small pictures, and its window. The pictures keep their light paper in the dark theme */
+.lib{display:block;width:100%;padding:8px;border:1.5px solid var(--go);border-radius:8px;background:var(--card);text-align:left}.lib[aria-pressed=true]{box-shadow:0 0 0 1.5px var(--go)}.lib:hover{background:hsl(var(--h) var(--s) var(--l92))}
+.minis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.minis span{height:46px;padding:3px;border-radius:5px;background:var(--paper)}.minis img,.libpic img{display:block;width:100%;height:100%;object-fit:contain}
+.libname{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-weight:600;color:var(--deep)}.libname span{font-weight:400;color:var(--soft)}
+.t.imp{border-style:dashed;flex-direction:row;justify-content:center;gap:8px;width:100%;min-height:36px;padding:4px}
+#library{width:min(1180px,calc(100vw - 32px));height:calc(100dvh - 32px);max-width:none;max-height:none;padding:0;border:0;border-radius:10px;background:var(--card);color:var(--ink);overflow:hidden}#library[open]{display:flex;flex-direction:column}#library::backdrop{background:#0F1B21B3}
+.libtop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--line)}.libtop h2{font-size:18px}.libtop nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-right:auto}.libtop nav .b{flex:none}
+.libwall{flex:1 1 0;min-height:0;overflow-y:auto;padding:0 16px 24px}.libwall h3{font-size:16px;padding:18px 0 10px}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.libone{display:flex;flex-direction:column;gap:4px;padding:8px 8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);text-align:left}.libone:hover{border-color:var(--go)}.libone b{font-size:15px;font-weight:600;margin-top:4px}
+.libpic{height:170px;padding:10px;border-radius:6px;background:var(--paper)}
 .t{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 5px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13px}
 .t:hover{border-color:var(--soft)}
 .hint{margin:0;font-size:13px;color:var(--soft)}
@@ -68,7 +79,7 @@ aside{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;b
 .hd[aria-expanded=true]::after{transform:rotate(45deg) translate(-2px,-2px)}
 .bd{padding:10px 16px 14px;display:flex;flex-direction:column;gap:6px}
 .bd h3{margin-top:4px;font-size:13px}
-#colbox{display:flex;flex-direction:column;gap:6px}
+#colbox,#densitybox{display:flex;flex-direction:column;gap:6px}
 .off{opacity:.45;pointer-events:none}
 .sec.flash .hdw{animation:fl 1s}
 @keyframes fl{0%,50%{background:hsl(var(--h) var(--s) var(--l74))}}
@@ -138,7 +149,8 @@ body[data-mode=under] .sec{display:none;border:0}body[data-mode=under] .sec.on{d
 body[data-mode=under] .hdw{height:6px;overflow:hidden}body[data-mode=under] .hdw *{visibility:hidden}
 body[data-mode=under] .bd{display:block;columns:260px 3;column-gap:32px;padding-top:12px}
 body[data-mode=under] .bd>*{break-inside:avoid;margin-bottom:6px}body[data-mode=under] .bd h3{break-after:avoid;margin-top:0;padding-bottom:2px}
-body[data-mode=under] #bd-outline,body[data-mode=under] #bd-next{columns:auto}
+body[data-mode=under] #bd-next{columns:auto}
+body[data-mode=under] #bd-outline:not([hidden]){display:grid;columns:auto;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.45fr);gap:8px 12px}body[data-mode=under] #bd-outline>*{margin:0}body[data-mode=under] #bd-outline .t{justify-content:center}body[data-mode=under] #partsbox{grid-column:1/-1}body[data-mode=under] .t.imp{flex-direction:column}
 body[data-mode=under] .ideas{grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}body[data-mode=under] .ideas button{min-height:130px}body[data-mode=under] .ideas svg{height:90px}
 @media(max-width:1060px){body[data-mode=under] #star .out{display:none}body[data-mode=under] #corner{gap:12px}body[data-mode=under] .bar{gap:6px;padding-inline:10px}}
 @media(max-width:930px){body[data-mode=under] #star span:not(.sr){display:none}}
@@ -150,4 +162,4 @@ svg[data-over=add]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 svg[data-over=remove]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M4 3v19l5-4.6 3.4 7.8 3.4-1.5-3.4-7.7h7z' fill='%23fff' stroke='%2317242B' stroke-width='1.5' stroke-linejoin='round'/%3E%3Ccircle cx='23' cy='23' r='7.5' fill='%23D92D20' stroke='%23fff'/%3E%3Cpath d='M19 23h8' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E") 4 3,crosshair}
 /* the part of a slider that the tool has locked */
 .r.locked::before{content:'';grid-area:1/2;height:18px;margin:0 8px 0 0;border-radius:4px;width:calc(8px + (100% - 16px)*var(--lock));background:repeating-linear-gradient(135deg,var(--lock1) 0 3px,var(--lock2) 3px 6px)}.r.locked label{grid-area:1/1}.r.locked input[type=range]{grid-area:1/2}.r.locked .n{grid-area:1/3}
-
+@media(max-width:559px){#library{width:100vw;height:100dvh;border-radius:0}.libtop{padding:8px 10px}.libtop h2{margin-right:auto}.libtop nav{order:3;width:100%;margin:0}.libwall{padding-inline:10px}.libgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.libpic{height:130px;padding:6px}.libone .hint{display:none}}

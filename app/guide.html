@@ -11,7 +11,7 @@
 <meta property="og:description" content="How to make a Voronoi pattern in real size: outlines, cells, bars, frames, pieces and lines, with moving pictures. For laser cutting, CNC, 3D printing and drawing.">
 <meta property="og:image" content="https://voronoi-editor.web.app/app/share.png">
 <meta name="color-scheme" content="light dark">
-<script src="theme.js?v=2"></script>
+<script src="theme.js?v=3"></script>
 <link rel="icon" href="../favicon.ico" sizes="32x32">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -71,12 +71,15 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:1px 6px;font:inherit;
 </div>
 <p>All sizes are real sizes. The unit only changes how they are shown, so you can switch between mm, cm and inch at any time. With <b>Keep proportions</b> checked, width and height change together.</p>
 
+<h2>Shape library</h2>
+<p>Click <b>Shape library</b> under Outline to see finished designs: animals, plants, illusions and things for the home. A click loads the outline with its cells, gaps and colours, and replaces your current design. <b>Undo</b> brings yours back. You can change everything afterwards, such as the size, the bars or single cells.</p>
+
 <h2>Your own outline</h2>
 <div class="row two">
 <figure><img src="guide/outlines.svg" alt="The same pattern in a box, an ellipse, an arch and a leaf"><figcaption>The four built-in outlines.</figcaption></figure>
 <figure><img src="guide/import.svg" alt="A flower outline, first without and then with a hole"><figcaption>Your own outline. The inner shape becomes a hole.</figcaption></figure>
 </div>
-<p>Click <b>Import</b> or drop an SVG file on the page. The editor takes the size from the file and reads groups, moved or turned shapes, circles, boxes and paths. A shape inside another one becomes a hole. If the file has several shapes, you can click each one to leave it out or bring it back.</p>
+<p>Click <b>Import SVG</b> or drop an SVG file on the page. The editor takes the size from the file and reads groups, moved or turned shapes, circles, boxes and paths. A shape inside another one becomes a hole. If the file has several shapes, you can click each one to leave it out or bring it back.</p>
 <p>Text has to be converted to paths in your drawing program first. Linked copies and pictures inside the file are left out.</p>
 
 <h2>Cells</h2>
@@ -87,6 +90,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:1px 6px;font:inherit;
 </div>
 <p><b>Show</b> marks two things on the drawing: the <b>cell centres</b>, which are the points the cells grow from, and the <b>cell borders</b>, which are the exact lines halfway between two centres. Both are only a help on the screen and are not part of the SVG and DXF files.</p>
 <p><b>New pattern</b> places the cells again. <b>Smaller cells at</b> chooses where the pattern gets finer, and <b>Difference</b> sets how strong that is.</p>
+<p><b>Follow the outline</b> works with every outline, also your own. It puts small cells in even rows along the edge, around holes too, and larger ones inside. If the outline is the same left and right, the pattern is too. Evenness, Smaller cells at and Relaxation don't apply then.</p>
 <p>With <b>Use a picture</b>, dark areas of your picture get smaller cells. The picture is stretched over the whole pattern and never leaves your computer.</p>
 
 <h2>Change single cells</h2>
