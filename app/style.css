@@ -177,3 +177,8 @@ svg[data-over=remove]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3
 @media(max-width:800px) and (max-height:500px){.bar{gap:4px;padding-inline:4px}.bar .b{padding:0 6px}.bar .seg button{padding:0 4px}}
 @media(max-width:670px) and (max-height:500px){.bar{gap:2px;padding-inline:2px}.bar .b{padding:0 4px}.bar .seg button{padding:0 2px}.bar #look{width:28px}}
 @media(min-width:821px) and (max-width:1070px){body[data-mode=side] .bar{gap:6px;padding-inline:8px}body[data-mode=side] .bar .i{display:block}body[data-mode=side] .bar .w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* 2D and 3D are two pages with one top bar: the bar stays while the rest changes */
+@view-transition{navigation:auto}
+.bar{view-transition-name:bar}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.14s}
+@media(prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}

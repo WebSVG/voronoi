@@ -17,11 +17,11 @@ const ALL = [
   ['#save', 'Save your file', 'Save SVG or DXF for your cutting, drawing or CAD program. Check one measure there before you cut material.', null, true]
 ];
 
-export function makeTour({ $, open, isOpen, panel, tabs }) {
+export function makeTour({ $, open, isOpen, panel, tabs, steps = ALL }) {
   const box = document.createElement('dialog'); box.id = 'tour'; box.setAttribute('aria-labelledby', 'tour-t');
   box.innerHTML = '<div id="spot"></div><div id="card"><button id="tour-x" class="b" aria-label="Close the guide">✕</button><div id="tour-b" aria-live="polite"></div><div class="f sp"><span id="tour-n"></span><span class="f"><button class="b" id="tour-p">Back</button><button class="b go" id="tour-f">Next</button></span></div></div>';
   document.body.append(box);
-  let at = 0, opened = null, STEPS = ALL;
+  let at = 0, opened = null, STEPS = steps;
   const shut = () => { if (opened) { open(opened, false); opened = null; } };
   const place = () => {
     const sel = STEPS[at][0], section = /^\w/.test(sel), e = section ? $('sec-' + sel) : document.querySelector(sel), W = innerWidth, H = innerHeight, g = 14;
@@ -49,5 +49,5 @@ export function makeTour({ $, open, isOpen, panel, tabs }) {
   box.addEventListener('close', shut);
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'ArrowRight' && at < STEPS.length - 1) go(1); if (e.key === 'ArrowLeft') go(-1); });
   addEventListener('resize', () => { if (box.open) place(); });
-  return () => { STEPS = ALL.filter(([sel]) => sel !== '.modes' || document.querySelector(sel).offsetWidth); box.showModal(); show(0); $('tour-f').focus(); };
+  return () => { STEPS = steps.filter(([sel]) => sel !== '.modes' || document.querySelector(sel).offsetWidth); box.showModal(); show(0); $('tour-f').focus(); };
 }
