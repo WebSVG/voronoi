@@ -134,7 +134,7 @@ const sync = () => {
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !titled(d.custom.name));
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = d.parts ? 'Mix colours' : d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -142,7 +142,7 @@ const sync = () => {
 // one field for each colour; they stay in place while a colour is being picked
 const swatches = () => {
   const l = d.palette || [d.tint], box = $('swatches'); if (box.childElementCount !== l.length) box.innerHTML = l.map((_, i) => `<input type="color" id="cell-colour-${i}" data-c="${i}" aria-label="Cells colour ${i + 1}" title="Pick a colour of the cells">`).join('');
-  l.forEach((c, i) => { box.children[i].value = c; }); document.querySelector('[data-do=less]').disabled = !d.palette; document.querySelector('[data-do=more]').disabled = l.length > 7;
+  l.forEach((c, i) => { box.children[i].value = c; }); document.querySelector('[data-do=less]').disabled = !d.palette || !!d.parts; document.querySelector('[data-do=more]').disabled = l.length > 7 || !!d.parts; // with parts, each colour has its place
 };
 let thumbFor = null;
 const thumb = () => {
@@ -223,7 +223,7 @@ const savePicture = async () => {
 // ---- buttons, fields and keys ----
 const DO = {
   undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
-  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0, tint: d.palette ? d.palette[0] : d.tint, palette: null, mix: null }), auto: () => change('auto', { frame: null }), free: () => change('free', { skin: null }),
+  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1, parts: null }), one: () => change('one', { colours: 0, tint: d.palette ? d.palette[0] : d.tint, palette: null, mix: null, parts: null }), auto: () => change('auto', { frame: null }), free: () => change('free', { skin: null }),
   more: () => { const l = d.palette || [d.tint]; change('more' + l.length, { palette: [...l, lighter(l[l.length - 1])], colours: d.palette ? d.colours : 0 }); }, less: () => { const l = d.palette.slice(0, -1); change('less' + l.length, l.length > 1 ? { palette: l } : { palette: null, mix: null, tint: l[0], colours: 0 }); }, fxoff: () => change('fx', { fx: false }),
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
