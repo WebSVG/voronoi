@@ -163,7 +163,7 @@ document.addEventListener('keydown', (e) => {
   if (!e.altKey && IDS[+e.key - 1]) jump(IDS[+e.key - 1]);
 });
 const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !closed.has(id), panel, tabs, steps: [
-  ['#to2d', 'One design, two views', '2D and 3D show the same design. What you change here is changed there too, and Undo goes on in both.'],
+  ['#dims', 'One design, two views', 'The dark half shows where you are. 2D and 3D show the same design. What you change here is changed there too, and Undo goes on in both.'],
   ['choose', 'Choose by picture', 'Pattern changes the cells, Shape changes the outline, and relief and form stay. A ready design replaces everything, or gives your own drawing only its relief and form.'],
   ['relief', 'Give it a relief', 'Choose what each cell becomes: bars, blocks, pebbles, facets or hollows. Below, choose where the piece is highest and by how much. Plate has the floor and a raised rim.'],
   ['form', 'Bend the whole piece', 'Every relief can become a bowl, a dome, an arch, a fold or a wave.'],
