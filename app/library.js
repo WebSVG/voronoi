@@ -43,15 +43,20 @@ export const teaser = async ($, square, ready) => {
 };
 const outline = (x) => `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${x.path}"/></svg>`;
 
-/** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file;
+/** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file; many: pictures at the same time;
     ready: other ready designs, as { groups, list, pic(id), take: [[id, name, sentence]], draw(id) for the takes after the first } } */
 export function makeLibrary(use) {
   const box = document.createElement('dialog'); box.id = 'library'; box.setAttribute('aria-labelledby', 'library-t'); document.body.append(box);
   let kind = 'pattern', take = 'both', part = 0, run = 0; const own = use.ready; const $ = (q) => box.querySelector(q);
   const card = (x) => `<button class="libone${x.on ? ' now' : ''}" data-${x.kind}="${x.id}" data-title="${x.t}"${x.on ? ' aria-current="true"' : ''}><span class="libpic">${x.pic || ''}</span><span class="libtext"><b>${x.t}</b>${x.use ? `<span>${x.use}</span>` : ''}${x.how ? `<span class="hint">${x.how}</span>` : ''}</span></button>`;
   const grid = (l) => `<div class="libgrid">${l.map(card).join('')}</div>`;
-  // one picture after the other, so that the page opens at once
-  const fill = (list, draw) => { const me = run, step = async (i) => { if (me !== run || !box.open || !list[i]) return; try { const pic = await draw(list[i]); if (me === run) box.querySelectorAll('.libpic')[i].innerHTML = pic; } catch (e) { console.error(e); } setTimeout(step, 0, i + 1); }; setTimeout(step, 0, 0); };
+  // the pictures in view first, the others when somebody scrolls near them. use.many: how many at the same time
+  const fill = (list, draw) => {
+    const me = run, wall = $('.libwall'), pics = [...box.querySelectorAll('.libpic')].slice(0, list.length), left = new Set(pics.keys()), on = () => me === run && box.open;
+    const next = () => { const { top, height } = wall.getBoundingClientRect(); let best, least = height; for (const i of left) { const r = pics[i].getBoundingClientRect(), off = Math.max(0, r.top - top - height, top - r.bottom); if (off < least) { least = off; best = i; } } return best; };
+    const work = async () => { while (on() && left.size) { const i = next(); if (i === undefined) { await new Promise((ok) => wall.addEventListener('scroll', ok, { once: true })); continue; } left.delete(i); try { const pic = await draw(list[i]); if (me === run) pics[i].innerHTML = pic; } catch (e) { console.error(e); } await new Promise((ok) => setTimeout(ok)); } };
+    for (let k = 0; k < (use.many || 1); k++) work();
+  };
   const FILL = {
     pattern: (d) => {
       const l = SKINS.map((x) => ({ kind: 'skin', id: x.id, t: x.t, use: USE[x.id], how: x.how, on: d.skin === x.id }));

@@ -3,7 +3,8 @@
 //! The numbers of the choices are their places in the lists of `ONE3` in app/design.js.
 //!
 //! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, lift, highest, seed, w, h,
-//! rise, mixed, tilt, bend, bent, across, wall, then the rings where the raised rim ends,
+//! rise, mixed, tilt, bend, bent, across, wall, how fine (curves are cut into that many steps over the
+//! whole piece: 60, or fewer for a small picture), then the rings where the raised rim ends,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
@@ -51,17 +52,17 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let (rise, mixed) = (i.num()?, i.num()?.clamp(0.0, 1.0));
     let tilt = match i.num()? as i32 { 1 => Tilt::Out, 2 => Tilt::In, 3 => Tilt::Right, _ => Tilt::Chance };
     let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Dome, 3 => Bend::Arch, 4 => Bend::Fold, 5 => Bend::Wave, _ => Bend::None };
-    let (bent, across, wall, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.rings()?);
+    let (bent, across, wall, fine, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.num()?.clamp(8.0, 200.0), i.rings()?);
     let region = i.rings()?;
     let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
-    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, inner, seed, w, h, region, cells })?;
+    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, fine, inner, seed, w, h, region, cells })?;
     if what == 2.0 {
         let (f, open) = (m.stl(), m.open_edges());
         let mut o = head(2, f.len(), open, f.len());
         o.extend(f);
         return Ok(o);
     }
-    let mut o = head(1, m.pos.len() / 3, m.idx.len() / 3, m.pos.len() * 4 + m.nor.len() + m.idx.len() * 4 + m.runs.len() * 12);
+    let mut o = head(1, m.pos.len() / 3, m.idx.len() / 3, m.pos.len() * 4 + m.nor.len() + m.idx.len() * 4 + m.runs.len() * 8);
     o[12..16].copy_from_slice(&(m.runs.len() as u32).to_le_bytes());
     m.pos.iter().for_each(|v| o.extend(v.to_le_bytes()));
     o.extend(m.nor.iter().map(|&v| v as u8));

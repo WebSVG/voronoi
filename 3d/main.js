@@ -45,8 +45,8 @@ const SECTIONS = [
     <h3>Plate</h3>${row('floor', 'Floor')}<p class="hint" id="floorhint">This form or the rim needs a floor, so 1 mm is used.</p>${row('edge', 'Raised rim')}<div id="liftbox">${row('lift', 'Lift all cells')}</div>`],
   ['form', 'Form', `${tiles('form', FORM, 'Form of the whole piece', 3)}<p class="hint" id="formhint"></p><div id="bentbox">${row('bent', 'How far')}<div id="acrossbox">${seg('across', [['no', 'Left to right'], ['yes', 'Bottom to top']], 'Which way')}</div></div>`],
   ['cells', 'Cells', `${row('count', 'How many')}${row('gap', 'Bar width')}<button class="b" id="shuffle">New pattern</button>`],
-  ['colours', 'Colours', `${seg('tone', [['own', 'Of the drawing'], ['climb', 'From low to high']], 'Colours of the cells')}<p class="hint" id="tonehint"></p><h3>Cells</h3><div class="f"><span id="swatches"></span><button class="b" id="more" title="One more colour" aria-label="One more colour">+</button><button class="b" id="less" title="One colour less" aria-label="One colour less">−</button></div>
-    <div id="ramps">${RAMPS.map((x, i) => `<button data-ramp="${i}" title="Colours of ${x.t}" aria-label="Colours of ${x.t}" style="background:linear-gradient(90deg,${x.solid.ramp.join()})"></button>`).join('')}</div><h3>Bars and plate</h3><input type="color" id="frame" aria-label="Colour of the bars and the plate">`],
+  ['colours', 'Colours', `<div id="tonebox">${seg('tone', [['own', 'Of the drawing'], ['climb', 'From low to high']], 'Colours of the cells')}</div><p class="hint" id="tonehint"></p><div id="inkbox"><h3>Cells</h3><div class="f"><span id="swatches"></span><button class="b" id="more" title="One more colour" aria-label="One more colour">+</button><button class="b" id="less" title="One colour less" aria-label="One colour less">−</button></div>
+    <div id="ramps">${RAMPS.map((x, i) => `<button data-ramp="${i}" title="Colours of ${x.t}" aria-label="Colours of ${x.t}" style="background:linear-gradient(90deg,${x.solid.ramp.join()})"></button>`).join('')}</div></div><h3>Bars and plate</h3><input type="color" id="frame" aria-label="Colour of the bars and the plate">`],
   ['view', 'View', `${box('stand', 'Stand it upright')}<p class="hint">Only to look at. The file stays flat, as it is printed best.</p>${box('plain', 'Plain grey, shows only the form')}<p class="hint">Zoom with the mouse wheel or two fingers. The buttons on the picture choose whether dragging turns or moves the shape.</p>`]
 ];
 const ICON3 = { choose: ['M3 4H14V13H3ZM18 4H29V13H18ZM3 16H14V25H3ZM18 16H29V25H18Z', 0.25], relief: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], form: ['M2 8Q6 24 16 24Q26 24 30 8L26 7Q23 18 16 18Q9 18 6 7Z', 0.25], cells: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], colours: ['M16 3Q26 14 26 18A10 9 0 0 1 6 18Q6 14 16 3Z', 0.25], view: ['M2 14Q16 -2 30 14Q16 30 2 14ZM16 9.5A4.5 4.5 0 1 1 15.9 9.5Z', 0] };
@@ -66,7 +66,8 @@ const sync = () => {
   const rest = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; }, cells = !['raised', 'hollows'].includes(s.look), level = s.high === 'level';
   $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; $('floorhint').hidden = !(cells && s.floor < 1 && (s.form !== 'flat' || s.edge > 0));
   rest('climbbox', level && !(s.look === 'facets' && s.tilt === 'chance')); rest('row-climb', level); rest('row-mixed', level || s.high === 'chance'); rest('liftbox', !cells); rest('bentbox', s.form === 'flat'); rest('acrossbox', !['arch', 'fold', 'wave'].includes(s.form));
-  $('tonehint').textContent = s.tone === 'own' ? 'The colours of the drawing.' : level ? 'All cells are level now, so the colours of the drawing show. Choose under Relief where the piece is highest.' : 'The colours follow the place you chose under Highest. Climb can be 0.';
+  const holes = s.look === 'raised' && s.floor === 0; rest('tonebox', holes); rest('inkbox', holes); // nothing there that could have a colour
+  $('tonehint').textContent = holes ? 'The cells are open, so only the bars have a colour. For colours in the cells, give it a floor under Relief.' : s.tone === 'own' ? 'The colours of the drawing.' : level ? 'The piece is level, so the colours go from the edge to the middle. For another way, choose a place under Highest in Relief. Climb can be 0.' : 'The colours follow the place you chose under Highest. Climb can be 0.';
   const l = inks(d), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (climbing(d) ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
   for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
   $('check-plain').checked = plain; $('check-stand').checked = s.stand;
@@ -75,10 +76,13 @@ const sync = () => {
 };
 
 // ---- the worker: one job at a time, and while it works only the newest wish waits ----
-const worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' }), waiting = new Map(); let no = 0;
-const ask = (job, more = {}) => new Promise((ok, fail) => { waiting.set(++no, [ok, fail]); worker.postMessage({ no, job, ...more }); });
-worker.onmessage = ({ data }) => { const w = waiting.get(data.no); waiting.delete(data.no); if (data.error) w[1](new Error(data.error)); else w[0](data); };
-worker.onerror = () => { for (const w of waiting.values()) w[1](new Error('The calculation stopped. Reload the page')); waiting.clear(); };
+const hire = () => {
+  const worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' }), waiting = new Map(); let no = 0;
+  worker.onmessage = ({ data }) => { const w = waiting.get(data.no); waiting.delete(data.no); if (data.error) w[1](new Error(data.error)); else w[0](data); };
+  worker.onerror = () => { for (const w of waiting.values()) w[1](new Error('The calculation stopped. Reload the page')); waiting.clear(); };
+  return { waiting, ask: (job, more = {}) => new Promise((ok, fail) => { waiting.set(++no, [ok, fail]); worker.postMessage({ no, job, ...more }); }) };
+};
+const { ask } = hire();
 let view = null; try { view = makeViewer($('view')); } catch (e) { console.error(e); say('This browser cannot show 3D. Saving an STL still works', 1e9); }
 const dark = () => document.documentElement.dataset.theme === 'dark';
 let busy = false, wish = null, turn = null, spinT, saveT;
@@ -186,11 +190,16 @@ addEventListener('themepick', drawTheme);
 const seen = new ResizeObserver(() => view?.size()); seen.observe($('stage'));
 // ---- choosing by picture: every picture is the design of the user with that choice, made in 3D ----
 const shot = Object.assign(document.createElement('canvas'), { id: 'shot', ariaHidden: 'true' }); let small = null;
-const picture = async (design, patch = null, from) => { const m = await ask('other', { design, patch, dark: dark() }); if (!small) { document.body.append(shot); small = makeViewer(shot); } small.dark(dark()); small.size(); small.show(m); small.look(from || 'start'); return `<img src="${small.picture()}" alt="">`; };
+// a few more workers only for these pictures, from the first time somebody opens them. One core stays free for the page. More than three gained little when measured
+const MANY = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), crew = [], done = new WeakMap();
+const shoot = async (design, patch, from, what) => { while (crew.length < MANY) crew.push(hire()); const m = await crew.reduce((a, b) => b.waiting.size < a.waiting.size ? b : a).ask('other', { design, patch, dark: dark(), what }); if (!small) { document.body.append(shot); small = makeViewer(shot); } small.dark(dark()); small.size(); small.show(m); small.look(from || 'start'); return `<img src="${small.picture()}" alt="">`; };
+// designs never change in place, so a picture made for one can be shown again
+const picture = (design, patch = null, from) => { if (!done.has(design)) done.set(design, new Map()); const l = done.get(design), key = JSON.stringify([patch, from, dark()]); if (!l.has(key)) { const p = shoot(design, patch, from, 'small'); l.set(key, p); p.catch(() => l.delete(key)); } return l.get(key); };
 const outlines = new Map(), other = async (ref, title) => { if (!outlines.has(ref)) outlines.set(ref, valid(await readRef(ref))); return shaped(d, outlines.get(ref), title); };
 const tried = async (f) => { try { await f(); } catch (e) { console.error(e); say('This could not be loaded. Check your connection.'); } }, pic = (id) => new URL(`ready/${id}.webp`, import.meta.url).href, ready = (id) => READY.find((x) => x.id === id);
 const only = async (id) => ({ solid: { ...(await readyDesign(id)).solid, tone: solidOf(d).tone, ramp: solidOf(d).ramp } });
 const library = makeLibrary({
+  many: MANY,
   now: () => d, simple: (id) => change({ shape: id }, 'shape' + Date.now()), shape: (ref, title) => tried(async () => change(await other(ref, title), 'shape' + Date.now())), pattern: (id, take) => change(wear(d, id, take), 'skin' + Date.now()),
   design: (id, take) => tried(async () => { if (take === 'solid') { turn = ready(id).look; change(await only(id), 'ready' + Date.now()); } else whole(bring(d, await readyDesign(id)), ready(id).look); }),
   drawPattern: (id, take) => picture(d, wear(d, id, take)), drawSimple: (id) => picture(d, { shape: id }), drawShape: async (ref, title) => picture(d, await other(ref, title)),
@@ -200,4 +209,4 @@ const flatSquare = (id) => { const p = skinOf(id), n = valid({ v: 2, w: 40, h: 4
 
 arrange(); view?.plain(plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', () => { keep(); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); window.viewer = view;
 teaser($, flatSquare, READY.map((x) => `<img src="${pic(x.id)}" alt="">`));
-window.readyPicture = async (id, patch = {}, solid = {}, from) => { const n = await readyDesign(id); return (await picture(n, { ...patch, solid: { ...n.solid, ...solid } }, from || ready(id).look)).match(/src="([^"]+)/)[1]; }; // for the scripts that take pictures
+window.readyPicture = async (id, patch = {}, solid = {}, from) => { const n = await readyDesign(id); return (await shoot(n, { ...patch, solid: { ...n.solid, ...solid } }, from || ready(id).look, 'shape')).match(/src="([^"]+)/)[1]; }; // for the scripts that take pictures

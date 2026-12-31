@@ -19,7 +19,8 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 - Shape, pattern, relief, highest place, form and colours can each be swapped alone. The core has no special case for any mix, and the tests try the mixes.
 - A setting that does nothing with the other parts rests: it is grey and keeps its value.
 - A ready design is only a list of settings in `ready.js`. After a change there, take its picture again with `ready-pics.mjs` in voronoi-context, `plans/2026-12/31/ready-3d/source/`.
-- The pictures for choosing a shape or a pattern are the user's own design, made by the same worker and a second small viewer.
+- The pictures for choosing a shape or a pattern are the user's own design, made by up to three workers of their own and a second small viewer, with fewer triangles (`small` in `job.js`). Those in view come first, and finished ones are kept in `done`.
+- All colours come from `colour` in `../app/design.js`, for 2D and 3D. The rule for low to high is written there and in `../core/src/height.rs`, and a test compares both.
 
 ## The core
 

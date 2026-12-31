@@ -3,6 +3,8 @@
 //! One solid for all looks: a plate with the shape of the outline, and on it the frame at one level and each cell
 //! at its own. Walls and flat parts share the same points, so the solid is closed.
 
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use crate::earcut::{earcut, signed_area};
 use crate::Mesh;
 
@@ -82,6 +84,8 @@ pub struct Design {
     pub across: bool,
     /// the outer rim stands this much above the plate. `inner` is where it ends
     pub wall: f64,
+    /// curves are cut into this many steps over the whole piece
+    pub fine: f64,
     pub inner: Vec<Vec<P>>,
     pub seed: u32,
     pub w: f64,
@@ -234,6 +238,8 @@ fn middle(r: &[P]) -> P {
 
 struct Build<'a> {
     m: &'a mut Mesh,
+    /// steps from the foot to the top of a hill
+    rings: usize,
 }
 impl Build<'_> {
     /// a flat area, level or tilted
@@ -289,20 +295,20 @@ impl Build<'_> {
     }
     /// a smooth hill whose foot is the ring
     fn dome(&mut self, r: &[P], top: P, z: f64, h: f64, part: u32) {
-        const RINGS: usize = 9;
+        let rings = self.rings;
         let n = r.len();
-        let mut pts = Vec::with_capacity(RINGS * n + 1);
-        for j in 0..RINGS {
-            let a = j as f64 / RINGS as f64 * std::f64::consts::FRAC_PI_2;
+        let mut pts = Vec::with_capacity(rings * n + 1);
+        for j in 0..rings {
+            let a = j as f64 / rings as f64 * std::f64::consts::FRAC_PI_2;
             pts.extend(r.iter().map(|p| if j == 0 { [p[0], p[1], z] } else { [top[0] + (p[0] - top[0]) * a.cos(), top[1] + (p[1] - top[1]) * a.cos(), z + h * a.sin()] }));
         }
         pts.push([top[0], top[1], z + h]);
-        let mut tri = Vec::with_capacity(2 * n * RINGS);
-        for j in 0..RINGS {
+        let mut tri = Vec::with_capacity(2 * n * rings);
+        for j in 0..rings {
             for k in 0..n {
                 let (a, b) = (j * n + k, j * n + (k + 1) % n);
-                if j + 1 == RINGS {
-                    tri.push([a, b, RINGS * n]);
+                if j + 1 == rings {
+                    tri.push([a, b, rings * n]);
                 } else {
                     tri.push([a, b, b + n]);
                     tri.push([a, b + n, a + n]);
@@ -364,20 +370,35 @@ fn outside(p: P, plate: &[Vec<Vec<P>>]) -> f64 {
     }
     m
 }
+/// A quick hash for pairs of points. The usual one is made to resist attacks, and took most of the time here
+#[derive(Default)]
+struct Quick(u64);
+impl Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, _: &[u8]) {
+        unreachable!()
+    }
+    fn write_u64(&mut self, v: u64) {
+        let h = v.wrapping_mul(0x9E3779B97F4A7C15);
+        self.0 = h ^ (h >> 32);
+    }
+}
 /// Cuts long edges in half until none is longer than `most`. Whether an edge is cut depends only on its two ends, so
 /// both sides of it are cut the same and the solid stays closed.
 fn finer(m: &mut Mesh, most: f64) {
     let mut part: Vec<u32> = m.runs.iter().flat_map(|r| std::iter::repeat_n(r[0], r[1] as usize)).collect();
     loop {
         let long = |a: u32, b: u32, m: &Mesh| (m.pos[a as usize * 3] as f64 - m.pos[b as usize * 3] as f64).hypot(m.pos[a as usize * 3 + 1] as f64 - m.pos[b as usize * 3 + 1] as f64) > most;
-        let mut mid = std::collections::HashMap::new();
+        let mut mid: HashMap<u64, u32, BuildHasherDefault<Quick>> = HashMap::default();
         let old = std::mem::take(&mut m.idx);
         let mut new = Vec::with_capacity(old.len() * 2);
         for t in old.chunks_exact(3) {
             let h: [Option<u32>; 3] = std::array::from_fn(|k| {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
                 long(a, b, m).then(|| {
-                    *mid.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                    *mid.entry((a.min(b) as u64) << 32 | a.max(b) as u64).or_insert_with(|| {
                         let (a, b) = (a as usize, b as usize);
                         for e in 0..3 {
                             m.pos.push((m.pos[a * 3 + e] + m.pos[b * 3 + e]) / 2.0);
@@ -462,7 +483,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
     let inner: Vec<Vec<P>> = if wall > 0.0 { d.inner.iter().map(|r| ring(r, d)).filter(|r| r.len() > 2).collect() } else { vec![] };
     let wall = if inner.is_empty() { 0.0 } else { wall };
     let mut m = Mesh::default();
-    let mut b = Build { m: &mut m };
+    let mut b = Build { m: &mut m, rings: ((d.fine * 0.15) as usize).clamp(4, 9) };
 
     let plate = areas(region.clone());
     let edge = if wall > 0.0 { areas(region.iter().chain(&inner).cloned().collect()) } else { vec![] };
@@ -567,9 +588,9 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
         return Err("Nothing is left to show. Try narrower bars".into());
     }
     let size = d.w.max(d.h);
-    let slope = if raised || hollow { d.rise.max(0.0) } else { 0.0 };
+    let slope = if (raised || hollow) && d.highest != Highest::Level { d.rise.max(0.0) } else { 0.0 };
     if slope != 0.0 || d.bend != Bend::None {
-        finer(&mut m, size / 60.0);
+        finer(&mut m, size / d.fine);
     }
     if slope != 0.0 {
         shift(&mut m, &|z, _| if hollow { z > 0.0 } else { z as f32 >= level as f32 }, &|p| slope * rule(d, p, &plate, deep.max(size / 8.0)));

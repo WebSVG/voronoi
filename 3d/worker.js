@@ -10,7 +10,7 @@ const paint = (d, { pos, runs }, dark) => {
 };
 // upright on its lower edge, only to look at
 const stand = ({ pos, nor }) => { let low = 1e9; for (let k = 1; k < pos.length; k += 3) low = Math.min(low, pos[k]); for (let k = 0, n = 0; k < pos.length; k += 3, n += 4) { const y = pos[k + 1], ny = nor[n + 1]; pos[k + 1] = -pos[k + 2]; pos[k + 2] = y - low; nor[n + 1] = -nor[n + 2]; nor[n + 2] = ny; } };
-const build = async (d, dark) => { const m = unpack((await core)(pack(d))), col = paint(d, m, dark); if (solidOf(d).stand) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: { w: Math.max(d.w, d.h), h: 0 } } }; };
+const build = async (d, dark, what) => { const m = unpack((await core)(pack(d, what))), col = paint(d, m, dark); if (solidOf(d).stand) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: { w: Math.max(d.w, d.h), h: 0 } } }; };
 const all = ({ pos, nor, idx, col }) => [pos.buffer, nor.buffer, idx.buffer, col.buffer];
 
 let d = null, kept = null;
@@ -21,7 +21,7 @@ const jobs = {
     return [{ design: d, ...out, ms: performance.now() - t }, all(out)];
   },
   // another design, only for a small picture
-  async other({ design, patch, dark }) { const n = check(design), { out } = await build(patch ? edit(n, patch) : n, dark); return [out, all(out)]; },
+  async other({ design, patch, dark, what }) { const n = check(design), { out } = await build(patch ? edit(n, patch) : n, dark, what); return [out, all(out)]; },
   async paint({ dark }) { if (!kept) return [{}]; const col = paint(d, kept, dark); return [{ col }, [col.buffer]]; },
   async stl() { const f = unpack((await core)(pack(d, 'stl'))); return [f, [f.file.buffer]]; }
 };

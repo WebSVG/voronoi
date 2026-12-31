@@ -6,16 +6,16 @@ const FRAME = 0xffffffff;
 
 // bars of no width would join the walls of two cells, so 3D keeps a small one
 export const LEAST = 0.6;
-export const solid = (d) => ({ ...d, look: d.look === 'lines' ? 'frame' : d.look, gap: Math.max(LEAST, d.gap), rim: Math.max(LEAST, d.rim) });
+export const solid = (d) => d.look !== 'lines' && d.gap >= LEAST && d.rim >= LEAST ? d : ({ ...d, look: d.look === 'lines' ? 'frame' : d.look, gap: Math.max(LEAST, d.gap), rim: Math.max(LEAST, d.rim) });
 
-// d: a design, its relief and form are in d.solid. what: 'shape' or 'stl'
+// d: a design, its relief and form are in d.solid. what: 'shape', 'stl', or 'small' for a picture of the size of a stamp, with fewer triangles
 export const pack = (d, what = 'shape') => {
-  const o = solidOf(d), out = work(solid(d)), no = (k) => ONE3[k].indexOf(o[k]);
-  const a = [what === 'stl' ? 2 : 1, no('look'), o.floor, o.amounts[o.look] ?? AMOUNT[o.look], o.lift, no('high'), o.seed, d.w, d.h, o.climb, o.mixed, no('tilt'), no('form'), o.bent, o.across ? 1 : 0, o.edge];
+  const small = what === 'small', o = solidOf(d), out = work(solid(d)), no = (k) => ONE3[k].indexOf(o[k]);
+  const a = [what === 'stl' ? 2 : 1, no('look'), o.floor, o.amounts[o.look] ?? AMOUNT[o.look], o.lift, no('high'), o.seed, d.w, d.h, o.climb, o.mixed, no('tilt'), no('form'), o.bent, o.across ? 1 : 0, o.edge, small ? 20 : 60];
   const rings = (l) => { a.push(l.length); for (const r of l) { a.push(r.length); for (const p of r) a.push(p[0], p[1]); } };
   rings(o.edge ? inset(region(d), solid(d).rim / 2) : []); // the raised rim ends halfway between the outline and the cells
   rings(out.region); a.push(out.cells.length);
-  for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => toPoints(p, 0.02))); }
+  for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => toPoints(p, small ? Math.max(d.w, d.h) / 700 : 0.02))); }
   return new Uint8Array(new Float64Array(a).buffer);
 };
 export const unpack = (bytes) => {
