@@ -4,8 +4,9 @@ const pic = (name) => new URL(`guide/${name}.svg`, import.meta.url);
 const STAR = 'https://github.com/WebSVG/voronoi';
 // what to light up, title, text, pictures with their captions
 const ALL = [
+  ['choose', 'Choose by picture', 'Pattern changes the cells and their colours. Shape changes the outline. Both show every choice on your own design. Ready designs replace everything, and Undo brings your design back.'],
   ['size', 'Set the real size', 'Type the width and height, or drag the small grips beside the drawing. The files you save have this size in mm, cm or inch.', [['resize', 'The bars keep their width while the size changes.']]],
-  ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. The gallery has more shapes, patterns for the cells and ready designs. Another outline always gets new cells. Reset all brings back the first outline and settings.', [['outlines', 'Four outlines'], ['import', 'Your own, with a hole']]],
+  ['outline', 'Pick an outline', 'Choose a shape, or import your own SVG file. Another outline always gets new cells. Reset all brings back the first outline and settings.', [['outlines', 'Four outlines'], ['import', 'Your own, with a hole']]],
   ['cells', 'Choose the cells', 'Set how many there are and how even they look. Follow the outline puts small cells in rows along the edge. Cells can also get smaller towards one side, or follow a picture. You can also show or hide their centres and borders.', [['count', 'How many'], ['even', 'Evenness'], ['density', 'Smaller cells']]],
   ['.bar .seg', 'Change single cells', 'Choose Move, Add or Remove, then click or drag a cell on the drawing. The cell that will change is coloured: blue for Move and Add, red for Remove. Undo takes back every step.', [['move', 'Move'], ['add', 'Add'], ['remove', 'Remove']]],
   ['bars', 'Adjust bars and corners', 'Bar width is the material between two cells. Outer rim is the material along the outline. For milling, set the diameter of your tool, and no corner gets tighter than that.', [['gap', 'Bar width'], ['rim', 'Outer rim'], ['round', 'Roundness']]],

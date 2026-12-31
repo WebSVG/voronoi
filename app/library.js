@@ -1,51 +1,79 @@
-// The gallery: one window for choosing by picture. Shapes change only the outline, patterns only cells and colours, ready designs everything.
+// Choosing by picture: Pattern, Shape and Ready designs. The section in the panel teases with small pictures,
+// and each opens a page over the whole screen, whose pictures show the design of the user with that choice.
 import { GROUPS, LIST } from './library/list.js';
-import { SKINS } from '../engine/skins.js';
-const url = (name) => new URL('library/' + name, import.meta.url);
-const SHOWN = ['A01', 'A02', 'A03', 'A04', 'A05', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']; // read well when tiny
-// six of them for the button, others on each visit
-export const minis = () => { const l = [...SHOWN]; return Array.from({ length: 6 }, () => l.splice(Math.floor(Math.random() * l.length), 1)[0]).map((r) => `<span><img src="${url(r + '.svg')}" alt=""></span>`).join(''); };
+import { SKINS, skinOf } from '../engine/skins.js';
+import { ico } from './icons.js';
+const url = (name) => new URL('library/' + name, import.meta.url), shapes = () => import('./library/shapes.js').then((m) => m.SHAPES);
 export const titled = (name) => ['Flower', 'Ring', 'Panel with holes'].includes(name) || LIST.some((x) => x.title === name);
 export const known = (ref) => LIST.find((x) => x.ref === ref);
 export const read = async (ref) => { const r = await fetch(url(ref + '.json')); if (!r.ok) throw new Error('library ' + ref); return r.json(); };
 
-
-const TABS = [
-  ['shapes', 'Shapes', 'A shape changes only the outline. The cells are placed again for it, and your colours and settings stay.'],
-  ['patterns', 'Patterns', 'A pattern changes only the cells and their colours. Your outline and its size stay.'],
-  ['ready', 'Ready designs', 'A ready design changes everything: outline, size, cells and colours.']
+// the four outlines that need no file: id, title, icon, what it is, a use
+export const SIMPLE = [
+  ['rect', 'Box', 'M3 6H29V22H3Z', 'Four straight sides, in any size.', 'Panels, trays, coasters and doors.'], ['round', 'Round', 'M16 4a12 10 0 1 0 .01 0Z', 'A circle or an oval.', 'Trivets, clock faces and lids.'],
+  ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z', 'A round top on a straight base.', 'Window pictures, mirrors and lanterns.'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z', 'Two curves with two tips.', 'Pendants, earrings and place cards.']
 ];
+export const shapeName = (d) => d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
+const cellsName = (d) => d.skin ? skinOf(d.skin).t : 'Free cells';
+export const chosen = (d) => `${cellsName(d)}, ${shapeName(d)}`;
+const USE = {
+  giraffe: 'Trays, phone cases, or an inlay in two kinds of wood.', turtle: 'Coasters and magnets. The small plates make a border by themselves.', crocodile: 'Straps, bookmarks and long panels. Long shapes show the rows best.',
+  fish: 'Bathroom panels, mobiles and wall tiles.', dragonfly: 'Thin, clear acrylic for a window. The veins are fine, so cut it with a laser.', mud: 'Table tops and wall panels with a natural look.',
+  honey: 'Shelves, trivets and covers for vents, where every opening should be the same.', pebbles: 'Trivets and garden signs. The soft corners suit a milling tool.', basalt: 'Puzzles and mosaics. The thin gaps lose little material.',
+  foam: 'Lamp shades, with large and tiny spots of light.', glass: 'Coloured acrylic or transparent paper in a dark frame.', shatter: 'Posters and covers, where the eye should go to one point.', terrazzo: 'Stickers, posters and coasters with loose chips.'
+};
+const KINDS = {
+  pattern: ['Pattern', 'Cells and colours', (d) => `Each picture is your outline, ${shapeName(d)}, with other cells and colours. Outline and size stay.`],
+  shape: ['Shape', 'Another outline', (d) => `Each picture is another outline with your cells: ${cellsName(d)}. They are placed anew for each one.`],
+  ready: ['Ready designs', 'Replace everything', () => 'A ready design replaces everything: outline, size, cells and colours. Undo brings your design back.']
+};
 const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours', 'Only colours']];
-/** use: { shape(ref, title), pattern(id, take), design(ref), draw(id, take) }: draw gives the picture of a pattern on the design of the user */
+
+// ---- the section in the panel: four small pictures each, others on each visit ----
+const some = (l, n = 4) => { const c = [...l]; return Array.from({ length: n }, () => c.splice(Math.floor(Math.random() * c.length), 1)[0]); };
+export const section = Object.entries(KINDS).map(([k, [name, tease]]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`).join('');
+// square(id) draws a pattern in a plain square
+export const teaser = async ($, square) => {
+  const put = (k, l) => { $('minis-' + k).innerHTML = l.map((x) => `<span>${x}</span>`).join(''); }, pats = some(['giraffe', 'turtle', 'crocodile', 'fish', 'honey', 'pebbles', 'glass', 'mud']);
+  const draw = () => put('pattern', pats.map(square)); draw(); addEventListener('themepick', draw); // the frame has another colour in the dark
+  put('ready', some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
+  put('shape', SIMPLE.map((x) => ico(x[2], 32, 28, 1)));
+  try { const l = await shapes(); put('shape', some(['A01', 'A04', 'A05', 'A08', 'A09', 'P01', 'P06', 'H05', 'H06', 'H12']).map((r) => outline(l.find((x) => x.ref === r)))); } catch (e) { console.error(e); } // the simple ones stay
+};
+const outline = (x) => `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${x.path}"/></svg>`;
+
+/** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file } */
 export function makeLibrary(use) {
-  const box = document.createElement('dialog'); box.id = 'library'; box.setAttribute('aria-labelledby', 'library-t'); let tab = 'shapes', take = 'both', run = 0, made = false;
-  const $ = (q) => box.querySelector(q), press = (q, k, v) => box.querySelectorAll(q).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
-  const one = (attr, pic, x) => `<button class="libone" ${attr}><span class="libpic">${pic}</span><b>${x.title}</b>${x.use ? `<span>${x.use}</span>` : ''}${x.story ? `<span class="hint">${x.story}</span>` : ''}</button>`;
-  const make = () => {
-    made = true;
-    box.innerHTML = `<div class="libtop"><h2 id="library-t">Gallery</h2><div class="seg" role="group" aria-label="What to choose">${TABS.map(([k, name]) => `<button data-tab="${k}">${name}</button>`).join('')}</div><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay" id="libsay"></p>
-      <div data-page="shapes"><div class="libgrid small" id="libshapes"></div></div>
-      <div data-page="patterns"><div class="seg libtake" role="group" aria-label="What to take from a pattern">${TAKE.map(([k, name]) => `<button data-take="${k}">${name}</button>`).join('')}</div><div class="libgrid">${SKINS.map((x) => one(`data-skin="${x.id}"`, '', { title: x.t, use: x.how })).join('')}</div></div>
-      <div data-page="ready"><nav aria-label="Groups">${GROUPS.map((g, i) => `<button class="b" data-group="${i}">${g}</button>`).join('')}</nav>${GROUPS.map((g, i) => `<section data-part-of="${i}"><h3>${g}</h3><div class="libgrid">${LIST.filter((x) => x.group === i).map((x) => one(`data-ref="${x.ref}"`, `<img loading="lazy" src="${url(x.ref + '.svg')}" alt="">`, x)).join('')}</div></section>`).join('')}</div></div>`;
+  const box = document.createElement('dialog'); box.id = 'library'; box.setAttribute('aria-labelledby', 'library-t'); document.body.append(box);
+  let kind = 'pattern', take = 'both', run = 0; const $ = (q) => box.querySelector(q);
+  const card = (x) => `<button class="libone${x.on ? ' now' : ''}" data-${x.kind}="${x.id}" data-title="${x.t}"${x.on ? ' aria-current="true"' : ''}><span class="libpic">${x.pic || ''}</span><span class="libtext"><b>${x.t}</b>${x.use ? `<span>${x.use}</span>` : ''}${x.how ? `<span class="hint">${x.how}</span>` : ''}</span></button>`;
+  const grid = (l) => `<div class="libgrid">${l.map(card).join('')}</div>`;
+  // one picture after the other, so that the page opens at once
+  const fill = (list, draw) => { const me = run, step = async (i) => { if (me !== run || !box.open || !list[i]) return; try { const pic = await draw(list[i]); if (me === run) box.querySelectorAll('.libpic')[i].innerHTML = pic; } catch (e) { console.error(e); } setTimeout(step, 0, i + 1); }; setTimeout(step, 0, 0); };
+  const FILL = {
+    pattern: (d) => {
+      const l = SKINS.map((x) => ({ kind: 'skin', id: x.id, t: x.t, use: USE[x.id], how: x.how, on: d.skin === x.id }));
+      $('#libbody').innerHTML = `<div class="seg libtake" role="group" aria-label="What to take from a pattern">${TAKE.map(([k, name]) => `<button data-take="${k}" aria-pressed="${k === take}">${name}</button>`).join('')}</div>${grid(l)}`; fill(l, (x) => use.drawPattern(x.id, take));
+    },
+    shape: async (d) => {
+      const me = run, l = SIMPLE.map(([id, t, icon, how, for_]) => ({ kind: 'simple', id, t, use: for_, how, pic: ico(icon, 32, 28, 1), on: d.shape === id })); let failed = '';
+      try { l.push(...(await shapes()).map((x) => ({ kind: 'shape', id: x.ref, t: x.title, use: known(x.ref).use, pic: outline(x), on: d.shape === 'custom' && d.custom.name === x.title }))); } catch (e) { console.error(e); failed = '<p class="libsay">The other shapes could not be loaded. Check your connection and open this page again.</p>'; }
+      if (me !== run) return; $('#libbody').innerHTML = `<button class="b dash" data-own>Import your own SVG</button>${failed}${grid(l)}`; fill(l, (x) => x.kind === 'simple' ? use.drawSimple(x.id) : use.drawShape(x.id, x.t));
+    },
+    ready: (d) => { $('#libbody').innerHTML = `<nav aria-label="Groups">${GROUPS.map((g, i) => `<button class="b" data-group="${i}">${g}</button>`).join('')}</nav>${GROUPS.map((g, i) => `<section data-part-of="${i}"><h3>${g}</h3>${grid(LIST.filter((x) => x.group === i).map((x) => ({ kind: 'ref', id: x.ref, t: x.title, use: x.use, how: x.story, pic: `<img loading="lazy" src="${url(x.ref + '.svg')}" alt="">`, on: d.lib === x.ref })))}</section>`).join('')}`; }
   };
-  const show = async () => {
-    const me = ++run; press('[data-tab]', 'tab', tab); press('[data-take]', 'take', take); $('#libsay').textContent = TABS.find((x) => x[0] === tab)[2];
-    box.querySelectorAll('[data-page]').forEach((e) => { e.hidden = e.dataset.page !== tab; });
-    if (tab === 'patterns') { const step = (i) => { if (me !== run || !box.open || !SKINS[i]) return; $(`[data-skin="${SKINS[i].id}"] .libpic`).innerHTML = use.draw(SKINS[i].id, take); setTimeout(step, 0, i + 1); }; step(0); }
-    if (tab === 'shapes' && !$('#libshapes').childElementCount) {
-      try { const { SHAPES } = await import('./library/shapes.js'); if (!$('#libshapes').childElementCount) $('#libshapes').innerHTML = SHAPES.map((x) => one(`data-shape="${x.ref}" data-title="${x.title}"`, `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="#24404d" fill-rule="evenodd" d="${x.path}"/></svg>`, x)).join(''); }
-      catch (e) { console.error(e); $('#libsay').textContent = 'The shapes could not be loaded. Check your connection and open the gallery again.'; }
-    }
+  const show = () => {
+    run++; const d = use.now(), [name, , say] = KINDS[kind]; box.dataset.kind = kind;
+    box.innerHTML = `<div class="libtop"><h2 id="library-t">${name}</h2><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay">${say(d)}</p><div id="libbody"></div></div>`; FILL[kind](d);
   };
-  document.body.append(box);
   box.addEventListener('click', (e) => {
-    e.stopPropagation(); const b = e.target.closest('button'); if (e.target === box) { box.close(); return; } if (!b) return; const x = b.dataset;
+    e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if ('close' in x) box.close();
-    else if (x.tab) { tab = x.tab; $('.libwall').scrollTop = 0; show(); }
-    else if (x.take) { take = x.take; show(); }
+    else if (x.take) { take = x.take; show(); $(`[data-take=${take}]`).focus(); }
     else if (x.group) { const w = $('.libwall'); w.scrollTo({ top: $(`[data-part-of="${x.group}"]`).offsetTop - w.offsetTop, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-    else { box.close(); if (x.ref) use.design(x.ref); else if (x.shape) use.shape(x.shape, x.title); else if (x.skin) use.pattern(x.skin, take); }
+    else { box.close(); if ('own' in x) use.own(); else if (x.ref) use.design(x.ref); else if (x.shape) use.shape(x.shape, x.title); else if (x.simple) use.simple(x.simple); else if (x.skin) use.pattern(x.skin, take); }
   });
-  box.addEventListener('keydown', (e) => e.stopPropagation()); // the number keys jump to sections only when the window is closed
-  return (to) => { if (!made) make(); if (to) tab = to; box.showModal(); show(); };
+  box.addEventListener('close', () => { run++; });
+  box.addEventListener('keydown', (e) => e.stopPropagation()); // the number keys jump to sections only when the page is closed
+  return (to) => { kind = to; box.showModal(); show(); $('[data-close]').focus(); };
 }

@@ -1,8 +1,9 @@
 import { makeTour } from './tour.js';
-import { makeLibrary, known, titled, read } from './library.js';
+import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
 import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, WHITE } from './design.js';
-import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
+import { SECTIONS, HINTS, nextShape, show } from './sections.js';
+import { ico } from './icons.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
 const svg = $('svg'), panel = $('panel'), rail = $('rail'), links = $('links');
@@ -79,7 +80,7 @@ rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.i
 links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade[i]}" data-sec="${x.id}"/>`).join('');
 // Two modes: controls at the side, or below the drawing with one section at a time. The shape of the window decides.
 // A click on the other mode wins and is remembered. A click on the mode that suits the window gives the choice back to it.
-let picked = store.get('controls'), tab = 'size';
+let picked = store.get('controls'), tab = 'choose';
 const phone = matchMedia('(max-width:820px) and (max-aspect-ratio:5/4),(max-width:559px)'), low = matchMedia('(max-height:500px)'), small = () => Math.min(innerWidth, innerHeight) < 600;
 // a small screen starts with fewer cells, and an upright one with a square, which uses more of its work area
 const first = () => check(!small() ? {} : innerWidth < innerHeight ? { w: 150, h: 150, count: 25 } : { count: 30 });
@@ -130,7 +131,7 @@ const sync = () => {
   all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
   all('[data-check]').forEach((e) => { e.checked = d[e.dataset.check]; });
   all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
-  const ours = d.shape === 'custom' && titled(d.custom.name); document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !ours); document.querySelector('[data-do=library]').setAttribute('aria-pressed', ours);
+  document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !titled(d.custom.name));
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
   grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
@@ -231,13 +232,14 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => { load({ ...first(), unit: d.unit }); say('Outline and all settings are back to the start. Undo brings your design back.'); }, guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); draw(); say(`${THEME[theme.get()]}.`); }
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => { load({ ...first(), unit: d.unit }); say('Outline and all settings are back to the start. Undo brings your design back.'); }, guide: () => guide(), look: () => { theme.set(theme.next()); draw(); say(`${THEME[theme.get()]}.`); }
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
   if (b.href) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); } // a plain link for search engines and for a new tab
   if (x.t) { const on = $('bd-' + x.t).hidden; open(x.t, on); if (on) reveal(x.t); track(); }
   else if (x.mode) { picked = x.mode === suits() ? null : x.mode; store.set('controls', picked); arrange(); }
+  else if (x.choose) library(x.choose);
   else if (x.j) jump(x.j);
   else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }
   else if (x.set) { const [k, v] = x.set.split(':'); change(k + v, { [k]: v }); }
@@ -275,14 +277,22 @@ const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observ
 const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !$('bd-' + id).hidden, panel, tabs });
 
 const lost = (e) => { console.error(e); say('This design could not be loaded. Check your connection and try again.'); };
+// another outline, as large as the one before it; bars change only when they don't suit the new cells
+const outlines = new Map(), shaped = async (ref, title) => {
+  if (!outlines.has(ref)) { const r = check(await read(ref)); outlines.set(ref, { w: r.w, h: r.h, custom: { name: title, rings: r.custom.rings } }); }
+  const { w: rw, h: rh, custom } = outlines.get(ref), k = Math.max(d.w, d.h) / Math.max(rw, rh), w = Math.max(LIM.w[0], rw * k), h = Math.max(LIM.h[0], rh * k); return { shape: 'custom', custom, lock: true, w, h, ...fitBars(custom, w, h) };
+};
+const picture = (n) => `<svg viewBox="${-n.w / 60} ${-n.h / 60} ${n.w * 31 / 30} ${n.h * 31 / 30}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 130)}</svg>`;
 const library = makeLibrary({
+  now: () => d, own: () => DO.import(),
   design: async (ref) => { try { load(fromLibrary(await read(ref), ref, { unit: d.unit }), 'This design could not be read.'); } catch (e) { lost(e); } },
-  shape: async (ref, title) => { // as large as the outline before it; bars change only when they don't suit the new cells
-    try { const r = check(await read(ref)), k = Math.max(d.w, d.h) / Math.max(r.w, r.h), w = Math.max(LIM.w[0], r.w * k), h = Math.max(LIM.h[0], r.h * k); zoom = null; change('shape' + Date.now(), { shape: 'custom', custom: { name: title, rings: r.custom.rings }, lock: true, w, h, ...fitBars(r.custom, w, h) }); } catch (e) { lost(e); }
-  },
+  simple: (id) => { zoom = null; change('shape' + Date.now(), { shape: id }); },
+  shape: async (ref, title) => { try { const p = await shaped(ref, title); zoom = null; change('shape' + Date.now(), p); } catch (e) { lost(e); } },
   pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say('The colours show when you make Pieces or Both.'); },
-  draw: (id, take) => { const n = edit(d, wear(d, id, take)); return `<svg viewBox="${-n.w / 60} ${-n.h / 60} ${n.w * 31 / 30} ${n.h * 31 / 30}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 130)}</svg>`; }
+  drawPattern: (id, take) => picture(edit(d, wear(d, id, take))), drawSimple: (id) => picture(edit(d, { shape: id })), drawShape: async (ref, title) => picture(edit(d, await shaped(ref, title)))
 });
+// a few cells of a pattern in a plain square
+const square = (id) => { const p = skinOf(id), count = Math.min(30, Math.round(p.n / 4)), n = check({ v: 2, w: 40, h: 40, look: 'both', skin: id, palette: p.col, mix: id, count, gap: p.gap * 40 / Math.sqrt(count), rim: 0, round: p.round }); return `<svg viewBox="0 0 40 40" aria-hidden="true">${paint(n, 0.5)}</svg>`; };
 
 // ---- mouse and touch on the drawing ----
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
@@ -357,4 +367,4 @@ const saved = store.get('design');
 addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => draw());
 const atStart = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3));
 d = (!atStart && linked()) || (saved && check(saved)) || first();
-draw(); if (atStart) openLibraryLink();
+draw(); if (atStart) openLibraryLink(); teaser($, square);

@@ -10,7 +10,8 @@ Plain JavaScript modules, no build step and no server code. Start a web server i
 | `../engine/skins.js` | The patterns: rules that place the cells of any outline and choose their colours |
 | `design.js` | The settings of a design, and saving and opening designs, links and seeds of the classic editor |
 | `sections.js` | The sections of the panel and their controls |
-| `library.js`, `library/` | The gallery with shapes, patterns and ready designs: its window, the small pictures of the shapes (`shapes.js`), and one design (`.json`) and one small picture (`.svg`) for each reference. Links use the references, so never change or reuse one |
+| `icons.js` | Draws an icon |
+| `library.js`, `library/` | Choosing by picture: the first section, the full pages for patterns, shapes and ready designs, the small pictures of the shapes (`shapes.js`), and one design (`.json`) and one small picture (`.svg`) for each reference. Links use the references, so never change or reuse one |
 | `tour.js` | The guide inside the editor, which lights up one function at a time |
 | `guide.html` | The long user guide on a page of its own. `guide/make.mjs` draws the pictures of both guides with the engine |
 | `theme.js` | Light, dark or as the system says, for the editor and the guide |
