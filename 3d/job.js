@@ -1,8 +1,8 @@
 // The bytes that go to the core and come back. The other side is core/src/job.rs, keep both the same.
-import { work } from '../app/design.js';
-import { toPoints } from '../engine/index.js';
+import { work, region } from '../app/design.js';
+import { toPoints, inset } from '../engine/index.js';
 
-export const LOOKS = ['raised', 'skyline', 'pebbles', 'facets'], HIGHEST = ['middle', 'edge', 'side', 'chance'];
+export const LOOKS = ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], HIGHEST = ['middle', 'edge', 'side', 'chance', 'around', 'hills', 'inside'], TILT = ['chance', 'out', 'in', 'right'], BEND = ['none', 'bowl', 'fold', 'wave', 'arch'];
 const FRAME = 0xffffffff;
 
 // bars of no width would join the walls of two cells, so 3D keeps a small one
@@ -12,6 +12,8 @@ export const solid = (d) => ({ ...d, look: d.look === 'lines' ? 'frame' : d.look
 export const pack = (d, o, what = 'shape') => {
   const out = work(solid(d)), a = [what === 'stl' ? 2 : 1, LOOKS.indexOf(o.look), o.floor, o.amount, o.lift || 0, HIGHEST.indexOf(o.highest), o.seed, d.w, d.h];
   const rings = (l) => { a.push(l.length); for (const r of l) { a.push(r.length); for (const p of r) a.push(p[0], p[1]); } };
+  a.push(o.rise || 0, o.mixed ?? 0.15, Math.max(0, TILT.indexOf(o.tilt)), Math.max(0, BEND.indexOf(o.bend)), o.bent || 0, o.wall || 0);
+  rings(o.wall ? inset(region(d), solid(d).rim / 2) : []); // halfway between the outline and the cells
   rings(out.region); a.push(out.cells.length);
   for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => toPoints(p, 0.02))); }
   return new Uint8Array(new Float64Array(a).buffer);

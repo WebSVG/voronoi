@@ -18,6 +18,8 @@ pub enum Look {
     Pebbles,
     /// every cell is a flat roof with its own tilt
     Facets,
+    /// every cell is a smooth hollow in a thick plate
+    Hollows,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Highest {
@@ -25,6 +27,32 @@ pub enum Highest {
     Edge,
     Side,
     Chance,
+    /// once around, like the hand of a clock, from the top
+    Around,
+    /// soft hills
+    Hills,
+    /// far from the outline
+    Inside,
+}
+/// where the high edge of a facet is
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Tilt {
+    Chance,
+    Out,
+    In,
+    Right,
+}
+/// the whole piece is bent, and keeps its thickness
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Bend {
+    None,
+    /// the rim goes up around a flat foot
+    Bowl,
+    /// both sides go up from the middle line
+    Fold,
+    Wave,
+    /// the middle goes up
+    Arch,
 }
 pub struct Cell {
     pub index: u32,
@@ -38,6 +66,17 @@ pub struct Design {
     /// all cells stand this much higher, on a straight foot of their own outline. Not for `Look::Raised`
     pub lift: f64,
     pub highest: Highest,
+    /// mm between the lowest and the highest cell. For raised bars: how much higher their top gets
+    pub rise: f64,
+    /// how much chance is in the heights, 0 to 1
+    pub mixed: f64,
+    pub tilt: Tilt,
+    pub bend: Bend,
+    /// mm, below 0 bends the other way
+    pub bent: f64,
+    /// the outer rim stands this much above the plate. `inner` is where it ends
+    pub wall: f64,
+    pub inner: Vec<Vec<P>>,
     pub seed: u32,
     pub w: f64,
     pub h: f64,
@@ -284,6 +323,119 @@ pub(crate) fn unit(v: [f64; 3]) -> [f64; 3] {
     if l > 0.0 { v.map(|x| x / l) } else { [0.0, 0.0, 1.0] }
 }
 
+/// 0 to 1: how high the rule wants this place
+fn rule(d: &Design, p: P, plate: &[Vec<Vec<P>>], deep: f64) -> f64 {
+    let r = p[0].hypot(p[1]) / (d.w / 2.0).hypot(d.h / 2.0);
+    match d.highest {
+        Highest::Middle => (-r * r * 6.0).exp(),
+        Highest::Edge => 1.0 - (-r * r * 6.0).exp(),
+        Highest::Side => (p[0] / d.w + 0.5).clamp(0.0, 1.0),
+        Highest::Chance => 0.5,
+        Highest::Around => (p[0].atan2(p[1]) / std::f64::consts::TAU).rem_euclid(1.0),
+        Highest::Hills => {
+            let (s, t) = (d.w.max(d.h) * 0.42, d.seed as f64 * 1.7);
+            let (x, y) = (p[0] / s, p[1] / s);
+            let v = (x * 2.6 + t).sin() * (y * 2.9 + t * 0.6).cos() + 0.5 * (x * 5.3 - y * 3.1 + t * 1.3).sin() + 0.25 * (y * 8.0 + x * 6.1 + t).sin();
+            (v / 2.6 + 0.5).clamp(0.0, 1.0)
+        }
+        Highest::Inside => {
+            let e = (outside(p, plate) / deep).clamp(0.0, 1.0);
+            (e * (2.0 - e)).sqrt()
+        }
+    }
+}
+/// how far a place is from the outline
+fn outside(p: P, plate: &[Vec<Vec<P>>]) -> f64 {
+    let mut m = f64::MAX;
+    for r in plate.iter().flatten() {
+        for (k, a) in r.iter().enumerate() {
+            let b = r[(k + 1) % r.len()];
+            let (u, v) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+            let t = ((u[0] * v[0] + u[1] * v[1]) / (u[0] * u[0] + u[1] * u[1]).max(1e-12)).clamp(0.0, 1.0);
+            m = m.min((v[0] - u[0] * t).hypot(v[1] - u[1] * t));
+        }
+    }
+    m
+}
+/// Cuts long edges in half until none is longer than `most`. Whether an edge is cut depends only on its two ends, so
+/// both sides of it are cut the same and the solid stays closed.
+fn finer(m: &mut Mesh, most: f64) {
+    let mut part: Vec<u32> = m.runs.iter().flat_map(|r| std::iter::repeat_n(r[0], r[1] as usize)).collect();
+    loop {
+        let long = |a: u32, b: u32, m: &Mesh| (m.pos[a as usize * 3] as f64 - m.pos[b as usize * 3] as f64).hypot(m.pos[a as usize * 3 + 1] as f64 - m.pos[b as usize * 3 + 1] as f64) > most;
+        let mut mid = std::collections::HashMap::new();
+        let old = std::mem::take(&mut m.idx);
+        let mut new = Vec::with_capacity(old.len() * 2);
+        for t in old.chunks_exact(3) {
+            let h: [Option<u32>; 3] = std::array::from_fn(|k| {
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                long(a, b, m).then(|| {
+                    *mid.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                        let (a, b) = (a as usize, b as usize);
+                        for e in 0..3 {
+                            m.pos.push((m.pos[a * 3 + e] + m.pos[b * 3 + e]) / 2.0);
+                        }
+                        let n: [f64; 3] = std::array::from_fn(|e| m.nor[a * 4 + e] as f64 + m.nor[b * 4 + e] as f64);
+                        m.nor.extend(unit(n).map(|v| (v * 127.0).round() as i8));
+                        m.nor.push(0);
+                        part.push(part[a]);
+                        (part.len() - 1) as u32
+                    })
+                })
+            });
+            let [a, b, c] = [t[0], t[1], t[2]];
+            match h {
+                [None, None, None] => new.extend([a, b, c]),
+                [Some(x), None, None] => new.extend([a, x, c, x, b, c]),
+                [None, Some(x), None] => new.extend([b, x, a, x, c, a]),
+                [None, None, Some(x)] => new.extend([c, x, b, x, a, b]),
+                [Some(x), Some(y), None] => new.extend([x, b, y, a, x, y, a, y, c]),
+                [None, Some(x), Some(y)] => new.extend([x, c, y, b, x, y, b, y, a]),
+                [Some(y), None, Some(x)] => new.extend([x, a, y, c, x, y, c, y, b]),
+                [Some(x), Some(y), Some(z)] => new.extend([a, x, z, x, b, y, z, y, c, x, y, z]),
+            }
+        }
+        m.idx = new;
+        if mid.is_empty() {
+            break;
+        }
+    }
+    // the points of one part have to follow each other
+    let mut order: Vec<u32> = (0..part.len() as u32).collect();
+    order.sort_by_key(|&k| part[k as usize]);
+    let mut to = vec![0u32; order.len()];
+    let (mut pos, mut nor) = (Vec::with_capacity(m.pos.len()), Vec::with_capacity(m.nor.len()));
+    m.runs.clear();
+    for (n, &k) in order.iter().enumerate() {
+        to[k as usize] = n as u32;
+        pos.extend_from_slice(&m.pos[k as usize * 3..k as usize * 3 + 3]);
+        nor.extend_from_slice(&m.nor[k as usize * 4..k as usize * 4 + 4]);
+        match m.runs.last_mut() {
+            Some(r) if r[0] == part[k as usize] => r[1] += 1,
+            _ => m.runs.push([part[k as usize], 1]),
+        }
+    }
+    (m.pos, m.nor) = (pos, nor);
+    m.idx.iter_mut().for_each(|v| *v = to[*v as usize]);
+}
+/// Moves points up by a smooth function of their place, and turns their directions with it
+fn shift(m: &mut Mesh, only: &dyn Fn(f64, [f64; 3]) -> bool, f: &dyn Fn(P) -> f64) {
+    for k in 0..m.pos.len() / 3 {
+        let p = [m.pos[k * 3] as f64, m.pos[k * 3 + 1] as f64];
+        let n: [f64; 3] = std::array::from_fn(|e| m.nor[k * 4 + e] as f64 / 127.0);
+        if !only(m.pos[k * 3 + 2] as f64, n) {
+            continue;
+        }
+        let e = 0.01;
+        let (sx, sy) = ((f([p[0] + e, p[1]]) - f([p[0] - e, p[1]])) / (2.0 * e), (f([p[0], p[1] + e]) - f([p[0], p[1] - e])) / (2.0 * e));
+        m.pos[k * 3 + 2] += f(p) as f32;
+        if n[2].abs() > 0.02 {
+            let t = unit([n[0] - sx * n[2], n[1] - sy * n[2], n[2]]);
+            (0..3).for_each(|e| m.nor[k * 4 + e] = (t[e] * 127.0).round() as i8);
+        }
+    }
+}
+
 pub fn build(d: &Design) -> Result<Mesh, String> {
     let region: Vec<Vec<P>> = d.region.iter().map(|r| ring(r, d)).collect();
     let cells: Vec<(u32, Vec<Vec<P>>)> = d.cells.iter().map(|c| (c.index, c.rings.iter().map(|r| ring(r, d)).filter(|r| r.len() > 2).collect())).collect();
@@ -292,27 +444,41 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
     }
     let floor = d.floor.max(0.0);
     let raised = d.look == Look::Raised;
+    let hollow = d.look == Look::Hollows;
+    let floor = if hollow { floor.max(0.8) } else { floor }; // a hollow needs something below it
     let amount = d.amount.max(0.1);
     let lift = d.lift.max(0.0);
     // level of the frame: the top of the bars, or the plate the cells stand on
-    let level = if raised { floor + amount } else { floor };
+    let level = if raised || hollow { floor + amount } else { floor };
+    let wall = if level > 0.0 { d.wall.max(0.0) } else { 0.0 };
+    let inner: Vec<Vec<P>> = if wall > 0.0 { d.inner.iter().map(|r| ring(r, d)).filter(|r| r.len() > 2).collect() } else { vec![] };
+    let wall = if inner.is_empty() { 0.0 } else { wall };
     let mut m = Mesh::default();
     let mut b = Build { m: &mut m };
 
     let plate = areas(region.clone());
-    let frame = if level > 0.0 { areas(region.into_iter().chain(cells.iter().flat_map(|c| c.1.iter().cloned())).collect()) } else { vec![] };
+    let edge = if wall > 0.0 { areas(region.iter().chain(&inner).cloned().collect()) } else { vec![] };
+    let frame = if level > 0.0 { areas(if wall > 0.0 { inner.clone() } else { region }.into_iter().chain(cells.iter().flat_map(|c| c.1.iter().cloned())).collect()) } else { vec![] };
     if level > 0.0 {
         for a in &frame {
             b.flat(a, &|_| level, true, FRAME);
         }
-        for a in if floor > 0.0 { &plate } else { &frame } {
+        for a in &edge {
+            b.flat(a, &|_| level + wall, true, FRAME);
+        }
+        for a in if floor > 0.0 { vec![&plate] } else { vec![&frame, &edge] }.into_iter().flatten() {
             b.flat(a, &|_| 0.0, false, FRAME);
         }
         for r in plate.iter().flatten() {
-            b.wall(r, 0.0, &|_| level, FRAME);
+            b.wall(r, 0.0, &|_| level + wall, FRAME);
+        }
+        if wall > 0.0 {
+            for r in areas(inner).iter().flatten() {
+                b.wall(r, level + wall, &|_| level, FRAME);
+            }
         }
     }
-    let far = (d.w / 2.0).hypot(d.h / 2.0);
+    let deep = if d.highest == Highest::Inside { cells.iter().flat_map(|c| &c.1).map(|r| outside(middle(r), &plate)).fold(1.0, f64::max) } else { 1.0 };
     for (i, rings) in cells {
         for a in areas(rings) {
             let c = middle(&a[0]);
@@ -328,7 +494,23 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             if level == 0.0 {
                 b.flat(&a, &|_| 0.0, false, i);
             }
+            let mixed = |v: f64| v * (1.0 - d.mixed) + d.mixed * chance(i, d.seed, 4);
+            let v = if d.highest == Highest::Chance { chance(i, d.seed, 3) } else { mixed(rule(d, c, &plate, deep)) };
             let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
+            if hollow {
+                let h = amount.min(size * 1.1);
+                match if a.len() == 1 { heart(&a[0]) } else { None } {
+                    Some(top) => b.dome(&a[0], top, level, -h, i),
+                    None => {
+                        for r in &a {
+                            b.wall(r, level, &|_| level - h * 0.6, i);
+                        }
+                        b.flat(&a, &|_| level - h * 0.6, true, i);
+                    }
+                }
+                continue;
+            }
+            let lift = lift + if d.look == Look::Skyline { 0.0 } else { d.rise.max(0.0) * v };
             let blob = if d.look == Look::Pebbles && a.len() == 1 { heart(&a[0]) } else { None };
             if let Some(top) = blob {
                 let foot = lift + if level == 0.0 { STEP } else { 0.0 }; // a loose stone gets an edge to stand on
@@ -341,10 +523,17 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             let z: Box<dyn Fn(P) -> f64> = match d.look {
                 Look::Facets => {
                     let turn = chance(i, d.seed, 1) * std::f64::consts::TAU;
-                    let dir = [turn.cos(), turn.sin()];
+                    let away = c[0].hypot(c[1]).max(1e-6);
+                    let dir = match d.tilt {
+                        Tilt::Chance => [turn.cos(), turn.sin()],
+                        Tilt::Out => [c[0] / away, c[1] / away],
+                        Tilt::In => [-c[0] / away, -c[1] / away],
+                        Tilt::Right => [1.0, 0.0],
+                    };
                     let along = move |p: P| p[0] * dir[0] + p[1] * dir[1];
                     let (lo, hi) = a[0].iter().fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(along(*p)), h.max(along(*p))));
-                    let k = amount * (0.4 + 0.6 * chance(i, d.seed, 2)) / (hi - lo).max(1e-6);
+                    let much = if d.tilt == Tilt::Chance { 0.4 + 0.6 * chance(i, d.seed, 2) } else { 1.0 };
+                    let k = amount * much / (hi - lo).max(1e-6);
                     Box::new(move |p| level + STEP + lift + (along(p) - lo) * k)
                 }
                 Look::Pebbles => {
@@ -352,14 +541,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                     Box::new(move |_| h)
                 }
                 _ => {
-                    let r = c[0].hypot(c[1]) / far;
-                    let v = match d.highest {
-                        Highest::Middle => (-r * r * 6.0).exp(),
-                        Highest::Edge => 1.0 - (-r * r * 6.0).exp(),
-                        Highest::Side => (c[0] / d.w + 0.5).clamp(0.0, 1.0),
-                        Highest::Chance => chance(i, d.seed, 3),
-                    };
-                    let h = level + STEP + lift + amount * (0.85 * v + 0.15 * chance(i, d.seed, 4));
+                    let h = level + STEP + lift + amount * v;
                     Box::new(move |_| h)
                 }
             };
@@ -369,5 +551,32 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             b.flat(&a, &z, true, i);
         }
     }
-    if m.idx.is_empty() { Err("Nothing is left to show. Try narrower bars".into()) } else { Ok(m) }
+    if m.idx.is_empty() {
+        return Err("Nothing is left to show. Try narrower bars".into());
+    }
+    let size = d.w.max(d.h);
+    let slope = if raised { d.rise } else { 0.0 };
+    if slope != 0.0 || d.bend != Bend::None {
+        finer(&mut m, size / 70.0);
+    }
+    if slope != 0.0 {
+        shift(&mut m, &|z, _| z as f32 >= level as f32, &|p| slope * rule(d, p, &plate, deep.max(size / 8.0)));
+    }
+    let far = d.w.min(d.h) / 2.0;
+    let up = d.bent;
+    match d.bend {
+        Bend::None => {}
+        Bend::Bowl => shift(&mut m, &|_, _| true, &|p| {
+            let t = ((p[0].hypot(p[1]) / far - 0.3) / 0.7).max(0.0);
+            up * t * t / (0.35 + 0.65 * t)
+        }),
+        Bend::Fold => shift(&mut m, &|_, _| true, &|p| up * ((p[0] / d.w * 2.0).hypot(0.12) - 0.12)),
+        Bend::Wave => shift(&mut m, &|_, _| true, &|p| up * (0.5 + 0.5 * ((p[0] + p[1] * 0.35) / d.w * 4.0 * std::f64::consts::PI).sin())),
+        Bend::Arch => shift(&mut m, &|_, _| true, &|p| up * (1.0 - (p[0] / d.w * 2.0).powi(2) - (p[1] / d.h * 2.0).powi(2) * 0.6)),
+    }
+    let low = m.pos.iter().skip(2).step_by(3).fold(f32::MAX, |a, &b| a.min(b));
+    if low != 0.0 {
+        m.pos.iter_mut().skip(2).step_by(3).for_each(|z| *z -= low);
+    }
+    Ok(m)
 }

@@ -1,6 +1,7 @@
 //! Bytes in, bytes out. Everything is little-endian.
 //!
 //! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, lift, highest, seed, w, h,
+//! rise, mixed, tilt, bend, bent, wall, then the rings where the raised rim ends,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
@@ -10,7 +11,7 @@
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 0, a problem: count bytes of text
 
-use crate::height::{build, Cell, Design, Highest, Look};
+use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
 
 struct In<'a> {
     b: &'a [u8],
@@ -41,13 +42,17 @@ fn head(kind: u32, count: usize, extra: usize, room: usize) -> Vec<u8> {
 fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
-    let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, _ => return Err("Unknown look".into()) };
+    let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, 4 => Look::Hollows, _ => return Err("Unknown look".into()) };
     let (floor, amount, lift) = (i.num()?, i.num()?, i.num()?);
-    let highest = match i.num()? as i32 { 1 => Highest::Edge, 2 => Highest::Side, 3 => Highest::Chance, _ => Highest::Middle };
+    let highest = match i.num()? as i32 { 1 => Highest::Edge, 2 => Highest::Side, 3 => Highest::Chance, 4 => Highest::Around, 5 => Highest::Hills, 6 => Highest::Inside, _ => Highest::Middle };
     let (seed, w, h) = (i.num()? as u32, i.num()?, i.num()?);
+    let (rise, mixed) = (i.num()?, i.num()?.clamp(0.0, 1.0));
+    let tilt = match i.num()? as i32 { 1 => Tilt::Out, 2 => Tilt::In, 3 => Tilt::Right, _ => Tilt::Chance };
+    let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Fold, 3 => Bend::Wave, 4 => Bend::Arch, _ => Bend::None };
+    let (bent, wall, inner) = (i.num()?, i.num()?, i.rings()?);
     let region = i.rings()?;
     let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
-    let m = build(&Design { look, floor, amount, lift, highest, seed, w, h, region, cells })?;
+    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, wall, inner, seed, w, h, region, cells })?;
     if what == 2.0 {
         let (f, open) = (m.stl(), m.open_edges());
         let mut o = head(2, f.len(), open, f.len());

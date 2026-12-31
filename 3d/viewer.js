@@ -23,7 +23,7 @@ export const makeViewer = (canvas) => {
 
   // the distance from which the whole shape is in view
   const look = (name = from) => {
-    from = name; touched = false; const [az, el] = FROM[name], dir = new T.Vector3(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)), mid = box.getCenter(new T.Vector3());
+    from = name; touched = false; const [az, el] = Array.isArray(name) ? name : FROM[name], dir = new T.Vector3(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)), mid = box.getCenter(new T.Vector3());
     const side = new T.Vector3(-Math.sin(az), Math.cos(az), 0), up = new T.Vector3().crossVectors(dir, side), ty = Math.tan(T.MathUtils.degToRad(cam.fov / 2)), tx = ty * cam.aspect; let far = 1;
     for (let k = 0; k < 8; k++) { const p = new T.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(mid); far = Math.max(far, p.dot(dir) + Math.max(Math.abs(p.dot(side)) / tx, Math.abs(p.dot(up)) / ty)); }
     turn.target.copy(mid); cam.position.copy(mid).addScaledVector(dir, far * 1.12); turn.update(); draw();

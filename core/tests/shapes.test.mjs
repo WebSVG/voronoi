@@ -19,11 +19,13 @@ for (const [name, d] of Object.entries(designs)) test(name, () => {
     if (look === 'raised') near(v, a.all * floor + (a.all - a.cells) * 8, 2e-3, what + ': volume');
     if (look === 'skyline') assert.ok(v >= a.all * floor + a.cells * 1 && v <= a.all * floor + a.cells * 9 + 1, what + ': volume ' + v);
   }
-  for (const look of LOOKS.slice(1)) for (const floor of [0, 2]) { // lifted by 5 mm: still closed, and larger by exactly that
+  for (const look of LOOKS.slice(1).filter((l) => l !== 'hollows')) for (const floor of [0, 2]) { // lifted by 5 mm: still closed, and larger by exactly that
     const o = { ...OPT, look, floor }, up = { ...o, lift: 5 }, v = (x) => volume(unpack(core(pack(d, x)))), what = `${name}, ${look}, floor ${floor}, lifted`;
     assert.equal(unpack(core(pack(d, up, 'stl'))).open, 0, what + ': open edges'); near(v(up) - v(o), a.cells * 5, 2e-3, what + ': volume');
   }
 });
+const MORE = [{ look: 'hollows' }, { look: 'hollows', floor: 0, wall: 4 }, { look: 'raised', wall: 5 }, { look: 'raised', floor: 0, rise: 12, highest: 'side' }, { look: 'raised', rise: 6, highest: 'middle' }, { look: 'pebbles', rise: 9, highest: 'inside' }, { look: 'skyline', highest: 'hills', wall: 6 }, { look: 'skyline', highest: 'around', floor: 0 }, { look: 'facets', tilt: 'out', bend: 'bowl', bent: 20 }, { look: 'raised', floor: 0, bend: 'bowl', bent: 30 }, { look: 'pebbles', bend: 'fold', bent: 25 }, { look: 'hollows', bend: 'wave', bent: 10 }, { look: 'raised', bend: 'arch', bent: -9, wall: 3 }];
+for (const [name, d] of Object.entries(designs)) test(name + ', bent, sloped, with a rim', () => { for (const m of MORE) { const o = { ...OPT, amount: 5, ...m }, s = unpack(core(pack(d, o, 'stl'))), what = name + ' ' + JSON.stringify(m); assert.equal(s.open, 0, what); assert.ok(volume(unpack(core(pack(d, o)))) > 0, what); } });
 test('every point faces the way of its triangles', () => { for (const look of LOOKS) { const { pos: p, nor, idx } = unpack(core(pack(base, { ...OPT, look }))), v = (i) => [0, 1, 2].map((e) => p[i * 3 + e]); for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => v(idx[t + k])), u = b.map((x, e) => x - a[e]), w = c.map((x, e) => x - a[e]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n); if (l > 1e-3) for (let k = 0; k < 3; k++) assert.ok([0, 1, 2].reduce((s, e) => s + n[e] / l * nor[idx[t + k] * 4 + e] / 127, 0) > 0.3, look + ' ' + t); } } });
 test('a broken job gives a message', () => { for (const j of [new Uint8Array(3), new Uint8Array(200), pack(base, OPT).subarray(0, 4000)]) assert.throws(() => unpack(core(j)), Error); });
 test('speed of the largest design', () => { for (const look of LOOKS) { const t = performance.now(), m = unpack(core(pack(designs.many, { ...OPT, look }))); console.log(look, m.idx.length / 3, 'triangles', Math.round(performance.now() - t), 'ms'); } });
