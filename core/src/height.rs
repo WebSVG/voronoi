@@ -191,82 +191,88 @@ struct Build<'a> {
     m: &'a mut Mesh,
 }
 impl Build<'_> {
+    /// a flat area, level or tilted
     fn flat(&mut self, area: &[Vec<P>], z: &dyn Fn(P) -> f64, up: bool, part: u32) {
         let refs: Vec<&[P]> = area.iter().map(|r| &r[..]).collect();
         let pts: Vec<[f64; 3]> = area.iter().flatten().map(|p| [p[0], p[1], z(*p)]).collect();
-        for [a, b, c] in earcut(&refs) {
-            let (a, b, c) = (pts[a as usize], pts[b as usize], pts[c as usize]);
-            if up {
-                self.m.flat(a, b, c, part)
-            } else {
-                self.m.flat(a, c, b, part)
-            }
+        let tri: Vec<[u32; 3]> = earcut(&refs).into_iter().map(|[a, b, c]| if up { [a, b, c] } else { [a, c, b] }).collect();
+        let mut n = [0.0; 3];
+        for t in &tri {
+            let c = cross(pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize]);
+            (0..3).for_each(|e| n[e] += c[e]);
         }
+        let n = unit(n);
+        let at = self.m.points(part, pts.into_iter().map(|p| (p, n)));
+        self.m.idx.extend(tri.iter().flatten().map(|v| v + at));
     }
     /// from one level to another; which way it faces follows from which one is higher
     fn wall(&mut self, r: &[P], lo: f64, hi: &dyn Fn(P) -> f64, part: u32) {
         let n = r.len();
+        let s = if hi(r[0]) >= lo { 1.0 } else { -1.0 };
         let out: Vec<P> = (0..n)
             .map(|k| {
                 let (a, b) = (r[k], r[(k + 1) % n]);
                 let l = (b[0] - a[0]).hypot(b[1] - a[1]);
-                [(b[1] - a[1]) / l, (a[0] - b[0]) / l]
+                [(b[1] - a[1]) / l * s, (a[0] - b[0]) / l * s]
             })
             .collect();
-        // rounded corners are drawn smooth, real corners sharp
-        let soft = |a: P, b: P| if a[0] * b[0] + a[1] * b[1] > 0.85 { let l = (a[0] + b[0]).hypot(a[1] + b[1]); [(a[0] + b[0]) / l, (a[1] + b[1]) / l] } else { b };
+        // rounded corners are drawn smooth, with one pair of points for both sides. Real corners are sharp and have two
+        let mut pts = Vec::with_capacity(n * 4);
+        let mut ends = Vec::with_capacity(n); // for each corner: the pair that ends one side, and the pair that starts the next
         for k in 0..n {
-            let (a, b) = (r[k], r[(k + 1) % n]);
-            let (za, zb) = (hi(a), hi(b));
-            let s = if za + zb >= 2.0 * lo { 1.0 } else { -1.0 };
-            let (u, v) = (soft(out[(k + n - 1) % n], out[k]), soft(out[(k + 1) % n], out[k]));
-            let (u, v) = ([u[0] * s, u[1] * s, 0.0], [v[0] * s, v[1] * s, 0.0]);
-            let (a0, b0, a1, b1) = ([a[0], a[1], lo], [b[0], b[1], lo], [a[0], a[1], za], [b[0], b[1], zb]);
-            self.m.push([a0, b0, b1], [u, v, v], part);
-            self.m.push([a0, b1, a1], [u, v, u], part);
+            let (a, b, p) = (out[(k + n - 1) % n], out[k], r[k]);
+            let first = pts.len() as u32;
+            let mut pair = |m: P| {
+                pts.push(([p[0], p[1], lo], [m[0], m[1], 0.0]));
+                pts.push(([p[0], p[1], hi(p)], [m[0], m[1], 0.0]));
+            };
+            if a[0] * b[0] + a[1] * b[1] > 0.85 {
+                let l = (a[0] + b[0]).hypot(a[1] + b[1]);
+                pair([(a[0] + b[0]) / l, (a[1] + b[1]) / l]);
+                ends.push((first, first));
+            } else {
+                pair(a);
+                pair(b);
+                ends.push((first, first + 2));
+            }
+        }
+        let at = self.m.points(part, pts.into_iter());
+        for k in 0..n {
+            let (a, b) = (at + ends[k].1, at + ends[(k + 1) % n].0);
+            self.m.idx.extend([a, b, b + 1, a, b + 1, a + 1]);
         }
     }
     /// a smooth hill whose foot is the ring
     fn dome(&mut self, r: &[P], top: P, z: f64, h: f64, part: u32) {
         const RINGS: usize = 9;
         let n = r.len();
-        let at = |j: usize, k: usize| -> [f64; 3] {
-            let p = r[k % n];
-            if j == 0 {
-                return [p[0], p[1], z];
-            }
-            if j == RINGS {
-                return [top[0], top[1], z + h];
-            }
+        let mut pts = Vec::with_capacity(RINGS * n + 1);
+        for j in 0..RINGS {
             let a = j as f64 / RINGS as f64 * std::f64::consts::FRAC_PI_2;
-            [top[0] + (p[0] - top[0]) * a.cos(), top[1] + (p[1] - top[1]) * a.cos(), z + h * a.sin()]
-        };
+            pts.extend(r.iter().map(|p| if j == 0 { [p[0], p[1], z] } else { [top[0] + (p[0] - top[0]) * a.cos(), top[1] + (p[1] - top[1]) * a.cos(), z + h * a.sin()] }));
+        }
+        pts.push([top[0], top[1], z + h]);
         let mut tri = Vec::with_capacity(2 * n * RINGS);
         for j in 0..RINGS {
             for k in 0..n {
-                let l = (k + 1) % n;
-                tri.push([(j, k), (j, l), (j + 1, l)]);
-                if j + 1 < RINGS {
-                    tri.push([(j, k), (j + 1, l), (j + 1, k)]);
+                let (a, b) = (j * n + k, j * n + (k + 1) % n);
+                if j + 1 == RINGS {
+                    tri.push([a, b, RINGS * n]);
+                } else {
+                    tri.push([a, b, b + n]);
+                    tri.push([a, b + n, a + n]);
                 }
             }
         }
-        let id = |(j, k): (usize, usize)| if j == RINGS { RINGS * n } else { j * n + k };
-        let mut nor = vec![[0.0f64; 3]; RINGS * n + 1];
+        let mut nor = vec![[0.0f64; 3]; pts.len()];
         for t in &tri {
-            let c = cross(at(t[0].0, t[0].1), at(t[1].0, t[1].1), at(t[2].0, t[2].1));
+            let c = cross(pts[t[0]], pts[t[1]], pts[t[2]]);
             for &v in t {
-                for e in 0..3 {
-                    nor[id(v)][e] += c[e];
-                }
+                (0..3).for_each(|e| nor[v][e] += c[e]);
             }
         }
-        for v in &mut nor {
-            *v = unit(*v);
-        }
-        for t in tri {
-            self.m.push(t.map(|(j, k)| at(j, k)), t.map(|v| nor[id(v)]), part);
-        }
+        let at = self.m.points(part, pts.into_iter().zip(nor.into_iter().map(unit)));
+        self.m.idx.extend(tri.iter().flatten().map(|&v| v as u32 + at));
     }
 }
 pub(crate) fn cross(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
@@ -363,5 +369,5 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             b.flat(&a, &z, true, i);
         }
     }
-    if m.part.is_empty() { Err("Nothing is left to show. Try narrower bars".into()) } else { Ok(m) }
+    if m.idx.is_empty() { Err("Nothing is left to show. Try narrower bars".into()) } else { Ok(m) }
 }

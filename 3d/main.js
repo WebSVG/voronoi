@@ -57,8 +57,8 @@ const make = async (patch, design) => {
     const w = wish; wish = null; const t = performance.now();
     try {
       const m = await ask('shape', { opt: opt(), dark: dark(), design: w.design, patch: Object.keys(w.patch).length ? w.patch : null });
-      d = { ...m.design, ...(wish?.patch || {}) }; const s = view ? view.show(m) : null, n = m.pos.length / 9;
-      $('info').textContent = `${s ? s.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; $('stl').disabled = false; window.lastMs = { ...m.ms, all: performance.now() - t, triangles: n };
+      d = { ...m.design, ...(wish?.patch || {}) }; const s = view ? view.show(m) : null, n = m.idx.length / 3;
+      $('info').textContent = `${s ? s.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; const here = performance.now() - t - m.ms.core; $('times').textContent = m.way ? `Native: ${m.way.rust.toFixed(0)} ms in Rust, ${m.way.way.toFixed(0)} ms for sending ${(m.way.bytes / 1e6).toFixed(1)} MB, ${here.toFixed(0)} ms on this device` : `WebAssembly: ${m.ms.core.toFixed(0)} ms in Rust, ${here.toFixed(0)} ms for the rest`; $('stl').disabled = false; window.lastMs = { ...m.ms, all: performance.now() - t, triangles: n };
     } catch (e) { console.error(e); if (view) $('info').textContent = ''; $('stl').disabled = true; say(e.message, 8000); }
   }
   busy = false; spin(false); sync(); clearTimeout(saveT); saveT = setTimeout(keep, 300);
@@ -102,8 +102,8 @@ const drawTheme = () => {
 addEventListener('themepick', drawTheme);
 
 // ---- the native core, only when the page comes from the local server of ../core ----
-const compare = async () => { $('compare').disabled = true; try { const c = await ask('compare', { opt: opt() }); $('corenote').textContent = c.far === Infinity ? `Different: ${c.triangles[0]} and ${c.triangles[1]} triangles` : `Largest difference ${c.far === 0 ? 'none' : c.far.toExponential(1) + ' mm'}. Native ${c.native.toFixed(0)} ms with the way to the server, WebAssembly ${c.wasm.toFixed(0)} ms.`; } catch (e) { say(e.message); } $('compare').disabled = false; };
-if (!/\.(github\.io|web\.app|firebaseapp\.com)$/.test(location.hostname)) try { const r = await fetch('/core'); if (r.ok && await r.text() === 'native') { core = 'native'; $('corebox').hidden = false; } } catch { /* another server: WebAssembly */ }
+const compare = async () => { $('compare').disabled = true; try { const c = await ask('compare', { opt: opt() }); $('corenote').textContent = c.far === Infinity ? `Different shapes: ${c.triangles[0]} and ${c.triangles[1]} triangles` : `Largest difference ${c.far === 0 ? 'none' : c.far.toExponential(1) + ' mm'}. Native ${c.native.toFixed(0)} ms with the way to the server, WebAssembly ${c.wasm.toFixed(0)} ms.`; } catch (e) { say(e.message); } $('compare').disabled = false; };
+if (!/\.(github\.io|web\.app|firebaseapp\.com)$/.test(location.hostname)) try { const r = await fetch('/core'); if (r.ok && await r.text() === 'native') { core = 'native'; $('corebox').hidden = $('times').hidden = false; } } catch { /* another server: WebAssembly */ }
 
 const seen = new ResizeObserver(() => view?.size()); seen.observe($('stage'));
 view?.plain(o.plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', keep); window.viewer = view;

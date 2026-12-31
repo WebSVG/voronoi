@@ -8,7 +8,7 @@ test('both give the same shape', { skip: up !== 'native' && 'the local server is
   let far = 0, n = 0;
   for (const [name, d] of Object.entries(designs)) for (const look of LOOKS) {
     const job = pack(d, { look, floor: 2, amount: 8, highest: 'middle', seed: 1 }), a = unpack(core(job)), b = unpack(new Uint8Array(await (await fetch(url, { method: 'POST', body: job })).arrayBuffer()));
-    assert.deepEqual(a.part, b.part, `${name}, ${look}`); a.pos.forEach((v, i) => { far = Math.max(far, Math.abs(v - b.pos[i])); }); n++;
+    assert.deepEqual([a.idx, a.runs, a.nor], [b.idx, b.runs, b.nor], `${name}, ${look}`); a.pos.forEach((v, i) => { far = Math.max(far, Math.abs(v - b.pos[i])); }); n++;
   }
   console.log(`${n} shapes, largest difference ${far} mm`); assert.ok(far < 1e-3);
 });

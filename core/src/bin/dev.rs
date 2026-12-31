@@ -29,13 +29,24 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
+/// One connection. It stays open for the next jobs: over WiFi a new one costs several trips before it is up to speed.
 fn serve(s: TcpStream, root: &Path) -> std::io::Result<()> {
+    s.set_nodelay(true)?;
+    s.set_read_timeout(Some(std::time::Duration::from_secs(120)))?;
     let mut r = BufReader::new(s.try_clone()?);
-    let mut line = String::new();
-    r.read_line(&mut line)?;
+    loop {
+        let mut line = String::new();
+        match r.read_line(&mut line) {
+            Ok(n) if n > 0 => answer(&s, &mut r, &line, root)?,
+            _ => return Ok(()), // closed, or quiet for long
+        }
+    }
+}
+
+fn answer(s: &TcpStream, r: &mut BufReader<TcpStream>, line: &str, root: &Path) -> std::io::Result<()> {
     let mut it = line.split_whitespace();
     let (method, target) = (it.next().unwrap_or("").to_string(), it.next().unwrap_or("/").to_string());
-    let (mut len, mut host) = (0usize, String::new());
+    let (mut len, mut host, mut last) = (0usize, String::new(), String::new());
     loop {
         let mut h = String::new();
         if r.read_line(&mut h)? == 0 || h.trim().is_empty() {
@@ -45,6 +56,7 @@ fn serve(s: TcpStream, root: &Path) -> std::io::Result<()> {
             match k.to_ascii_lowercase().as_str() {
                 "content-length" => len = v.trim().parse().unwrap_or(0),
                 "host" => host = v.trim().to_string(),
+                "x-last" => last = v.trim().chars().filter(|c| !c.is_control()).take(100).collect(),
                 _ => {}
             }
         }
@@ -54,7 +66,8 @@ fn serve(s: TcpStream, root: &Path) -> std::io::Result<()> {
     let near = |ip: std::net::Ipv4Addr| ip.is_loopback() || ip.is_private();
     let from = matches!(s.peer_addr()?.ip(), std::net::IpAddr::V4(ip) if near(ip));
     if !from || !(name == "localhost" || name.parse().is_ok_and(near)) {
-        return send(s, "403 Forbidden", "text/plain", b"Only for this home network");
+        send(s, "403 Forbidden", "text/plain", b"Only for this home network")?;
+        return s.shutdown(std::net::Shutdown::Both);
     }
     let path = target.split(['?', '#']).next().unwrap_or("/");
     if path == "/core" {
@@ -62,20 +75,22 @@ fn serve(s: TcpStream, root: &Path) -> std::io::Result<()> {
             return send(s, "200 OK", "text/plain", b"native");
         }
         if len > 256 << 20 {
-            return send(s, "413 Content Too Large", "text/plain", b"Too large");
+            send(s, "413 Content Too Large", "text/plain", b"Too large")?;
+            return s.shutdown(std::net::Shutdown::Both);
         }
         let mut job = vec![0; len];
         r.read_exact(&mut job)?;
         let t = Instant::now();
         let a = voronoi_core::run(&job);
-        println!("job of {len} bytes, answer of {} bytes, {:.1} ms", a.len(), t.elapsed().as_secs_f64() * 1e3);
-        return send(s, "200 OK", "application/octet-stream", &a);
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        println!("{}: job of {len} bytes, answer of {} bytes, {ms:.1} ms. The one before: {last}", s.peer_addr()?.ip(), a.len());
+        return send(s, "200 OK", &format!("application/octet-stream\r\nX-Core-Ms: {ms:.1}"), &a);
     }
     let mut f: PathBuf = root.join(path.trim_start_matches('/').replace("%20", " "));
     let safe = Path::new(path.trim_start_matches('/')).components().all(|c| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.')));
     if f.is_dir() {
         if !path.ends_with('/') {
-            write!(&s, "HTTP/1.1 302 Found\r\nLocation: {path}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")?;
+            write!(&mut &*s, "HTTP/1.1 302 Found\r\nLocation: {path}/\r\nContent-Length: 0\r\n\r\n")?;
             return Ok(());
         }
         f = f.join("index.html");
@@ -99,8 +114,8 @@ fn serve(s: TcpStream, root: &Path) -> std::io::Result<()> {
         _ => send(s, "404 Not Found", "text/plain", b"Not found"),
     }
 }
-fn send(mut s: TcpStream, status: &str, kind: &str, body: &[u8]) -> std::io::Result<()> {
-    write!(s, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n", body.len())?;
+fn send(mut s: &TcpStream, status: &str, kind: &str, body: &[u8]) -> std::io::Result<()> {
+    write!(s, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n", body.len())?;
     s.write_all(body)?;
     s.flush()
 }

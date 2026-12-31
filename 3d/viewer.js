@@ -34,10 +34,10 @@ export const makeViewer = (canvas) => {
     /** what dragging does: 'turn' or 'move'. The other one is on the right button, and two fingers always zoom and move */
     hand(what) { const m = what === 'move'; turn.mouseButtons.LEFT = m ? T.MOUSE.PAN : T.MOUSE.ROTATE; turn.mouseButtons.RIGHT = m ? T.MOUSE.ROTATE : T.MOUSE.PAN; turn.touches.ONE = m ? T.TOUCH.PAN : T.TOUCH.ROTATE; },
     zoom(k) { touched = true; const to = cam.position.clone().sub(turn.target); cam.position.copy(turn.target).addScaledVector(to, Math.min(1200, Math.max(25, to.length() / k)) / to.length()); turn.update(); draw(); },
-    /** pos and nor: 9 numbers for each triangle in mm; col: the same as linear red, green and blue */
-    show({ pos, nor, col, size: mm }) {
+    /** pos: x, y, z of each point in mm; nor: its direction, 4 bytes; col: its linear red, green and blue; idx: 3 points for each triangle */
+    show({ pos, nor, col, idx, size: mm }) {
       const g = new T.BufferGeometry(), k = SIZE / Math.max(mm.w, mm.h);
-      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 4, true)); g.setIndex(new T.BufferAttribute(idx, 1)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
       body.geometry.dispose(); body.geometry = g; body.visible = true; body.scale.setScalar(k); box = g.boundingBox.clone(); box.min.multiplyScalar(k); box.max.multiplyScalar(k); ground.position.z = -0.02; r.shadowMap.needsUpdate = true;
       if (touched) draw(); else look();
       const b = g.boundingBox; return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];

@@ -11,32 +11,42 @@ mod wasm;
 
 pub use job::run;
 
-/// Triangles one after the other: three corners each, turning left seen from outside. All in mm, z is up.
+/// Points, and triangles between them, turning left seen from outside. All in mm, z is up.
 #[derive(Default)]
 pub struct Mesh {
     pub pos: Vec<f32>,
-    pub nor: Vec<f32>,
-    /// one number for each triangle: the cell, or `height::FRAME`
-    pub part: Vec<u32>,
+    /// the direction each point faces, for drawing: x, y, z from -127 to 127, and a 0
+    pub nor: Vec<i8>,
+    pub idx: Vec<u32>,
+    /// what the points belong to, in their order: a cell or `height::FRAME`, and how many points
+    pub runs: Vec<[u32; 2]>,
 }
 impl Mesh {
-    pub fn push(&mut self, p: [[f64; 3]; 3], n: [[f64; 3]; 3], part: u32) {
-        for k in 0..3 {
-            self.pos.extend(p[k].map(|v| v as f32));
-            self.nor.extend(n[k].map(|v| v as f32));
+    /// adds points of one part, each with its direction, and gives the number of the first one
+    pub fn points(&mut self, part: u32, l: impl Iterator<Item = ([f64; 3], [f64; 3])>) -> u32 {
+        let first = (self.pos.len() / 3) as u32;
+        for (p, n) in l {
+            self.pos.extend(p.map(|v| v as f32));
+            self.nor.extend(n.map(|v| (v * 127.0).round() as i8));
+            self.nor.push(0);
         }
-        self.part.push(part);
+        let more = (self.pos.len() / 3) as u32 - first;
+        match self.runs.last_mut() {
+            Some(r) if r[0] == part => r[1] += more,
+            _ => self.runs.push([part, more]),
+        }
+        first
     }
-    pub fn flat(&mut self, a: [f64; 3], b: [f64; 3], c: [f64; 3], part: u32) {
-        let n = height::unit(height::cross(a, b, c));
-        self.push([a, b, c], [n; 3], part);
+    fn at(&self, corner: u32) -> [f32; 3] {
+        let k = corner as usize * 3;
+        [self.pos[k], self.pos[k + 1], self.pos[k + 2]]
     }
     /// Edges that don't have as many triangles in one direction as in the other. 0 means closed.
+    /// It goes by place, because a sharp corner has several points there.
     pub fn open_edges(&self) -> usize {
-        let key = |k: usize| -> [u32; 3] { std::array::from_fn(|e| (self.pos[k * 3 + e] + 0.0).to_bits()) }; // + 0.0 makes -0 a 0
-        let mut e = std::collections::HashMap::with_capacity(self.part.len() * 2);
-        for t in 0..self.part.len() {
-            let p = [key(t * 3), key(t * 3 + 1), key(t * 3 + 2)];
+        let mut e = std::collections::HashMap::with_capacity(self.idx.len());
+        for t in self.idx.chunks_exact(3) {
+            let p = [t[0], t[1], t[2]].map(|c| self.at(c).map(|v| (v + 0.0).to_bits())); // + 0.0 makes -0 a 0
             for k in 0..3 {
                 let (a, b) = (p[k], p[(k + 1) % 3]);
                 if a != b {
@@ -46,23 +56,18 @@ impl Mesh {
         }
         e.values().filter(|&&v| v != 0).count()
     }
-    pub fn volume(&self) -> f64 {
-        self.pos.chunks_exact(9).map(|p| {
-            let p: Vec<f64> = p.iter().map(|&v| v as f64).collect();
-            (p[0] * (p[4] * p[8] - p[5] * p[7]) - p[1] * (p[3] * p[8] - p[5] * p[6]) + p[2] * (p[3] * p[7] - p[4] * p[6])) / 6.0
-        }).sum()
-    }
     /// a binary STL file. Triangles without area are left out: they matter only for counting edges
     pub fn stl(&self) -> Vec<u8> {
         let mut out = b"Voronoi editor, sizes in mm".to_vec();
         out.resize(84, b' ');
         let mut n = 0u32;
-        for p in self.pos.chunks_exact(9) {
-            let v = |k: usize| [p[k * 3] as f64, p[k * 3 + 1] as f64, p[k * 3 + 2] as f64];
+        for t in self.idx.chunks_exact(3) {
+            let p = [t[0], t[1], t[2]].map(|c| self.at(c));
+            let v = |k: usize| p[k].map(|x| x as f64);
             if v(0) == v(1) || v(1) == v(2) || v(0) == v(2) {
                 continue;
             }
-            for x in height::unit(height::cross(v(0), v(1), v(2))).map(|x| x as f32).iter().chain(p) {
+            for x in height::unit(height::cross(v(0), v(1), v(2))).map(|x| x as f32).iter().chain(p.iter().flatten()) {
                 out.extend(x.to_le_bytes());
             }
             out.extend([0, 0]);

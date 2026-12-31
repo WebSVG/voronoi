@@ -7,6 +7,7 @@ body,body[data-mode=side]{grid-template:minmax(0,1fr)/minmax(0,1fr) 380px}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}#view:active{cursor:grabbing}
 #move{position:absolute;right:10px;top:10px;display:flex;gap:6px}#move .seg{background:var(--card)}#move button{min-width:38px}
 #info{position:absolute;left:14px;bottom:10px;margin:0;color:var(--soft);pointer-events:none}
+#times{position:absolute;left:14px;bottom:30px;margin:0;color:var(--soft);font-size:12px;pointer-events:none}
 #busy{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
 #busy i{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--go);animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
 .looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.looks .t svg{width:52px;height:34px}

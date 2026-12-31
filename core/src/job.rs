@@ -4,9 +4,10 @@
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
-//! Out: u32 kind, u32 count, u32 extra, u32 0, then
-//! - kind 1, shape: count triangles; f32 positions (9 each), f32 normals (9 each), u32 part (1 each)
-//! - kind 2, STL file: count bytes; extra is the number of open edges, 0 for a closed solid
+//! Out: four u32, the first one is the kind, then
+//! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
+//!   u32 corners (3 each), u32 runs (part and number of points)
+//! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 0, a problem: count bytes of text
 
 use crate::height::{build, Cell, Design, Highest, Look};
@@ -53,9 +54,11 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
         o.extend(f);
         return Ok(o);
     }
-    let mut o = head(1, m.part.len(), 0, m.part.len() * 76);
-    m.pos.iter().chain(&m.nor).for_each(|v| o.extend(v.to_le_bytes()));
-    m.part.iter().for_each(|v| o.extend(v.to_le_bytes()));
+    let mut o = head(1, m.pos.len() / 3, m.idx.len() / 3, m.pos.len() * 4 + m.nor.len() + m.idx.len() * 4 + m.runs.len() * 8);
+    o[12..16].copy_from_slice(&(m.runs.len() as u32).to_le_bytes());
+    m.pos.iter().for_each(|v| o.extend(v.to_le_bytes()));
+    o.extend(m.nor.iter().map(|&v| v as u8));
+    m.idx.iter().chain(m.runs.iter().flatten()).for_each(|v| o.extend(v.to_le_bytes()));
     Ok(o)
 }
 pub fn run(job: &[u8]) -> Vec<u8> {
