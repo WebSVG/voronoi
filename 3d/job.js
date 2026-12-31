@@ -10,7 +10,7 @@ export const LEAST = 0.6;
 export const solid = (d) => ({ ...d, look: d.look === 'lines' ? 'frame' : d.look, gap: Math.max(LEAST, d.gap), rim: Math.max(LEAST, d.rim) });
 
 export const pack = (d, o, what = 'shape') => {
-  const out = work(solid(d)), a = [what === 'stl' ? 2 : 1, LOOKS.indexOf(o.look), o.floor, o.amount, HIGHEST.indexOf(o.highest), o.seed, d.w, d.h];
+  const out = work(solid(d)), a = [what === 'stl' ? 2 : 1, LOOKS.indexOf(o.look), o.floor, o.amount, o.lift || 0, HIGHEST.indexOf(o.highest), o.seed, d.w, d.h];
   const rings = (l) => { a.push(l.length); for (const r of l) { a.push(r.length); for (const p of r) a.push(p[0], p[1]); } };
   rings(out.region); a.push(out.cells.length);
   for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => toPoints(p, 0.02))); }

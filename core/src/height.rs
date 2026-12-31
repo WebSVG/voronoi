@@ -35,6 +35,8 @@ pub struct Design {
     pub look: Look,
     pub floor: f64,
     pub amount: f64,
+    /// all cells stand this much higher, on a straight foot of their own outline. Not for `Look::Raised`
+    pub lift: f64,
     pub highest: Highest,
     pub seed: u32,
     pub w: f64,
@@ -285,6 +287,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
     let floor = d.floor.max(0.0);
     let raised = d.look == Look::Raised;
     let amount = d.amount.max(0.1);
+    let lift = d.lift.max(0.0);
     // level of the frame: the top of the bars, or the plate the cells stand on
     let level = if raised { floor + amount } else { floor };
     let mut m = Mesh::default();
@@ -322,9 +325,9 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
             let blob = if d.look == Look::Pebbles && a.len() == 1 { heart(&a[0]) } else { None };
             if let Some(top) = blob {
-                let foot = if level == 0.0 { STEP } else { 0.0 }; // a loose stone gets an edge to stand on
+                let foot = lift + if level == 0.0 { STEP } else { 0.0 }; // a loose stone gets an edge to stand on
                 if foot > 0.0 {
-                    b.wall(&a[0], 0.0, &|_| foot, i);
+                    b.wall(&a[0], level, &|_| level + foot, i);
                 }
                 b.dome(&a[0], top, level + foot, amount.min(size * 1.2), i);
                 continue;
@@ -336,10 +339,10 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                     let along = move |p: P| p[0] * dir[0] + p[1] * dir[1];
                     let (lo, hi) = a[0].iter().fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(along(*p)), h.max(along(*p))));
                     let k = amount * (0.4 + 0.6 * chance(i, d.seed, 2)) / (hi - lo).max(1e-6);
-                    Box::new(move |p| level + STEP + (along(p) - lo) * k)
+                    Box::new(move |p| level + STEP + lift + (along(p) - lo) * k)
                 }
                 Look::Pebbles => {
-                    let h = level + STEP + amount.min(size * 1.2) * 0.6;
+                    let h = level + STEP + lift + amount.min(size * 1.2) * 0.6;
                     Box::new(move |_| h)
                 }
                 _ => {
@@ -350,7 +353,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                         Highest::Side => (c[0] / d.w + 0.5).clamp(0.0, 1.0),
                         Highest::Chance => chance(i, d.seed, 3),
                     };
-                    let h = level + STEP + amount * (0.85 * v + 0.15 * chance(i, d.seed, 4));
+                    let h = level + STEP + lift + amount * (0.85 * v + 0.15 * chance(i, d.seed, 4));
                     Box::new(move |_| h)
                 }
             };

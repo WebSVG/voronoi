@@ -15,30 +15,31 @@ const LOOK = {
   pebbles: ['Pebbles', 'M2 26H42V22Q41 10 32 10Q24 10 23 22H21Q20 8 12 8Q4 8 3 22H2Z', 'Swell', 8, 'Every cell swells into a smooth stone. With floor 0, the stones are loose.'],
   facets: ['Facets', 'M2 26H42V22H40V8L29 17V22H27V16L16 9V22H14V9L4 18V22H2Z', 'Tilt', 8, 'Every cell is a flat roof with its own tilt. With floor 0, they are loose.']
 };
-const FIRST = { look: 'raised', floor: 2, highest: 'middle', seed: 1, amounts: {}, plain: false }, OPEN = new Set(['height', 'cells', 'view']);
-const RANGE = { amount: [0.5, 100, 0.5, 40], floor: [0, 50, 0.1, 10], count: [...LIM.count, 1, 300], gap: [...LIM.gap, 0.1, 15] };
+const FIRST = { look: 'raised', floor: 2, lift: 0, highest: 'middle', seed: 1, amounts: {}, plain: false }, OPEN = new Set(['height', 'cells', 'view']);
+const RANGE = { amount: [0.5, 100, 0.5, 40], floor: [0, 50, 0.1, 10], lift: [0, 100, 0.5, 20], count: [...LIM.count, 1, 300], gap: [...LIM.gap, 0.1, 15] };
 const row = (k, name) => `<div class="r"><label for="${k}" id="${k}-t">${name}</label><input id="${k}" type="range" data-k="${k}" min="${k === 'gap' ? 0.6 : RANGE[k][0]}" max="${RANGE[k][3]}" step="${RANGE[k][2]}"><input class="n" id="${k}-n" data-n="${k}" inputmode="decimal" autocomplete="off" aria-label="${name}, exact value"></div>`;
 const check = (k, name) => `<label class="c"><input type="checkbox" data-check="${k}" id="check-${k}">${name}</label>`;
 const SECTIONS = [
-  ['height', 'Height', `<div class="looks" role="group" aria-label="Look">${Object.entries(LOOK).map(([k, [t, p]]) => `<button class="t" data-look="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>${t}</button>`).join('')}</div><p class="hint" id="lookhint"></p>${row('amount', 'Height')}${row('floor', 'Floor')}<div id="highbox"><h3>Highest</h3><div class="seg" role="group" aria-label="Where the highest cells are">${[['middle', 'Middle'], ['edge', 'Edge'], ['side', 'Right'], ['chance', 'By chance']].map(([v, t]) => `<button data-high="${v}">${t}</button>`).join('')}</div></div><button class="b" id="again">Other heights</button>`],
+  ['height', 'Height', `<div class="looks" role="group" aria-label="Look">${Object.entries(LOOK).map(([k, [t, p]]) => `<button class="t" data-look="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>${t}</button>`).join('')}</div><p class="hint" id="lookhint"></p>${row('amount', 'Height')}${row('floor', 'Floor')}<div id="liftbox">${row('lift', 'Lift all cells')}</div><div id="highbox"><h3>Highest</h3><div class="seg" role="group" aria-label="Where the highest cells are">${[['middle', 'Middle'], ['edge', 'Edge'], ['side', 'Right'], ['chance', 'By chance']].map(([v, t]) => `<button data-high="${v}">${t}</button>`).join('')}</div></div><button class="b" id="again">Other heights</button>`],
   ['cells', 'Cells', `${row('count', 'How many')}${row('gap', 'Bar width')}<button class="b" id="shuffle">New pattern</button><p class="hint">Your design in 2D stays as it is. Outline, size and colours come from there.</p><a class="b to2d" href="../">Change the design in 2D</a>`],
-  ['view', 'View', `${check('plain', 'Plain grey, shows only the form')}${check('free', 'Move freely')}<p class="hint">Drag to turn. Moving freely adds zoom and shifting: mouse wheel and right button, or two fingers.</p><div id="corebox" hidden><h3>Calculated by</h3><div class="seg" role="group" aria-label="Calculated by"><button data-core="native">Native Rust</button><button data-core="wasm">WebAssembly</button></div><button class="b" id="compare">Compare both</button><p class="hint" id="corenote"></p></div>`]
+  ['view', 'View', `${check('plain', 'Plain grey, shows only the form')}<p class="hint">Zoom with the mouse wheel or two fingers. The buttons on the picture choose whether dragging turns or moves the shape. Reset brings it back.</p><div id="corebox" hidden><h3>Calculated by</h3><div class="seg" role="group" aria-label="Calculated by"><button data-core="native">Native Rust</button><button data-core="wasm">WebAssembly</button></div><button class="b" id="compare">Compare both</button><p class="hint" id="corenote"></p></div>`]
 ];
 $('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${i % 2 ? 'odd' : 'even'}"><div class="hdw"><h2><button class="hd" data-open="${id}" aria-expanded="true" aria-controls="bd-${id}">${t}<span class="sum" id="sum-${id}"></span></button></h2></div><div class="bd" id="bd-${id}">${b}</div></section>`).join('');
 
 // ---- the design and its height ----
 const flat = read('design'), kept = parse(read('three')) || {};
-let d = valid(kept.from === hash(flat) && kept.design || parse(flat)) || valid({}), o = { ...FIRST, ...(kept.opt || {}) }, core = 'wasm', free = false;
+let d = valid(kept.from === hash(flat) && kept.design || parse(flat)) || valid({}), o = { ...FIRST, ...(kept.opt || {}) }, core = 'wasm', hand = 'turn';
 if (!LOOK[o.look]) o = { ...FIRST };
 function hash(t) { let h = 7; for (const c of t || '') h = h * 31 + c.charCodeAt(0) | 0; return h; }
-const from = hash(flat), amount = () => o.amounts[o.look] ?? LOOK[o.look][3], opt = () => ({ look: o.look, floor: o.floor, amount: amount(), highest: o.highest, seed: o.seed });
-const value = { amount, floor: () => o.floor, count: () => d.count, gap: () => Math.max(0.6, d.gap ?? 3) };
+const from = hash(flat), amount = () => o.amounts[o.look] ?? LOOK[o.look][3], opt = () => ({ look: o.look, floor: o.floor, amount: amount(), lift: o.lift, highest: o.highest, seed: o.seed });
+const value = { amount, floor: () => o.floor, lift: () => o.lift, count: () => d.count, gap: () => Math.max(0.6, d.gap ?? 3) };
 const mm = (v) => String(+(+v).toFixed(1));
 const sync = () => {
   for (const k in value) { const v = value[k](); $(k).max = Math.max(RANGE[k][3], v); $(k).value = v; if (document.activeElement !== $(k + '-n')) $(k + '-n').value = k === 'count' ? v : mm(v); $(k + '-n').classList.remove('bad'); }
   $('amount-t').textContent = LOOK[o.look][2]; $('lookhint').textContent = LOOK[o.look][4]; $('highbox').classList.toggle('off', o.look !== 'skyline'); $('again').disabled = !['skyline', 'facets'].includes(o.look);
-  $('highbox').inert = o.look !== 'skyline'; for (const [k, v] of [['look', o.look], ['high', o.highest], ['core', core]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
-  $('check-plain').checked = o.plain; $('check-free').checked = free; $('sum-height').textContent = `${LOOK[o.look][0]}, ${mm(amount())} mm`; $('sum-cells').textContent = `${d.count}, bars ${mm(value.gap())} mm`; $('sum-view').textContent = o.plain ? 'grey' : 'colours';
+  $('liftbox').classList.toggle('off', o.look === 'raised'); $('liftbox').inert = o.look === 'raised';
+  $('highbox').inert = o.look !== 'skyline'; for (const [k, v] of [['look', o.look], ['high', o.highest], ['core', core], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
+  $('check-plain').checked = o.plain; $('sum-height').textContent = `${LOOK[o.look][0]}, ${mm(amount())} mm`; $('sum-cells').textContent = `${d.count}, bars ${mm(value.gap())} mm`; $('sum-view').textContent = o.plain ? 'grey' : 'colours';
 };
 
 // ---- the worker: one job at a time, and while it works only the newest wish waits ----
@@ -63,19 +64,18 @@ const make = async (patch, design) => {
   busy = false; spin(false); sync(); clearTimeout(saveT); saveT = setTimeout(keep, 300);
 };
 const keep = () => write('three', { from, design: d, opt: o }), set = (patch) => { o = { ...o, ...patch }; make({}); };
-const put = (k, v) => { if (k === 'amount') set({ amounts: { ...o.amounts, [o.look]: v } }); else if (k === 'floor') set({ floor: v }); else { d = { ...d, [k]: v }; make({ [k]: v }); } };
+const put = (k, v) => { if (k === 'amount') set({ amounts: { ...o.amounts, [o.look]: v } }); else if (k === 'floor' || k === 'lift') set({ [k]: v }); else { d = { ...d, [k]: v }; make({ [k]: v }); } };
 
 // ---- controls ----
 $('panel').addEventListener('input', (e) => {
   const t = e.target; if (t.dataset.k) put(t.dataset.k, +t.value);
   else if (t.dataset.n) { const k = t.dataset.n, v = parseFloat(t.value.replace(',', '.')), [lo, hi] = RANGE[k], fine = v >= (k === 'gap' ? 0.6 : lo) && v <= hi; if (fine) put(k, k === 'count' ? Math.round(v) : v); t.classList.toggle('bad', !fine); }
   else if (t.dataset.check === 'plain') { o = { ...o, plain: t.checked }; view?.plain(o.plain); sync(); keep(); }
-  else if (t.dataset.check === 'free') { free = t.checked; view?.free(free); if (!free) view?.look(); }
 });
 $('panel').addEventListener('focusout', (e) => { if (e.target.dataset.n) sync(); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
-  if (x.look) set({ look: x.look }); else if (x.high) set({ highest: x.high }); else if (x.view) view?.look(x.view);
+  if (x.look) set({ look: x.look }); else if (x.high) set({ highest: x.high }); else if (x.view) view?.look(x.view); else if (x.hand) { hand = x.hand; view?.hand(hand); sync(); } else if (x.zoom) view?.zoom(+x.zoom);
   else if (x.core) { core = x.core; make({}); }
   else if (x.open) { const on = OPEN.has(x.open); OPEN[on ? 'delete' : 'add'](x.open); b.setAttribute('aria-expanded', !on); $('bd-' + x.open).hidden = on; }
   else if (b.id === 'again') set({ seed: o.seed % 9999 + 1 });

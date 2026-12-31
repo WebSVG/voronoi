@@ -11,8 +11,8 @@
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../app/icon-180.png">
 <script src="../app/theme.js?v=3"></script>
-<link rel="stylesheet" href="../app/style.css?v=7">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="../app/style.css?v=8">
+<link rel="stylesheet" href="style.css?v=2">
 <script type="importmap">{"imports":{"three":"./three/three.module.min.js","./three/three.core.js":"./three/three.core.min.js"}}</script>
 </head>
 <body data-mode="side">
@@ -23,13 +23,13 @@
   <button class="b" id="look"></button>
   <div class="seg views" role="group" aria-label="Look from"><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button><button data-view="start">Reset</button></div>
  </div>
- <div id="stage"><canvas id="view" role="img" aria-label="Your design in 3D. Drag to turn it"></canvas><p id="info"></p><div id="busy" role="status" hidden><i></i><span>Working it out</span></div></div>
+ <div id="stage"><canvas id="view" role="img" aria-label="Your design in 3D. Drag to turn or move it"></canvas><div id="move"><div class="seg" role="group" aria-label="What dragging does"><button data-hand="turn">Turn</button><button data-hand="move">Move</button></div><div class="seg" role="group" aria-label="Zoom"><button data-zoom="0.8" aria-label="Zoom out">−</button><button data-zoom="1.25" aria-label="Zoom in">+</button></div></div><p id="info"></p><div id="busy" role="status" hidden><i></i><span>Working it out</span></div></div>
  <div id="note" role="status" hidden></div>
 </main>
 <aside aria-label="Controls">
  <div id="panel"></div>
  <div id="save"><button class="b go" id="stl">Save STL</button></div>
 </aside>
-<script type="module" src="main.js?v=1"></script>
+<script type="module" src="main.js?v=2"></script>
 </body>
 </html>

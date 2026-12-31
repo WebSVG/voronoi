@@ -1,6 +1,6 @@
 //! Bytes in, bytes out. Everything is little-endian.
 //!
-//! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, highest, seed, w, h,
+//! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, lift, highest, seed, w, h,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
@@ -41,12 +41,12 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
     let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, _ => return Err("Unknown look".into()) };
-    let (floor, amount) = (i.num()?, i.num()?);
+    let (floor, amount, lift) = (i.num()?, i.num()?, i.num()?);
     let highest = match i.num()? as i32 { 1 => Highest::Edge, 2 => Highest::Side, 3 => Highest::Chance, _ => Highest::Middle };
     let (seed, w, h) = (i.num()? as u32, i.num()?, i.num()?);
     let region = i.rings()?;
     let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
-    let m = build(&Design { look, floor, amount, highest, seed, w, h, region, cells })?;
+    let m = build(&Design { look, floor, amount, lift, highest, seed, w, h, region, cells })?;
     if what == 2.0 {
         let (f, open) = (m.stl(), m.open_edges());
         let mut o = head(2, f.len(), open, f.len());

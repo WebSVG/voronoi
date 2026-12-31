@@ -19,6 +19,10 @@ for (const [name, d] of Object.entries(designs)) test(name, () => {
     if (look === 'raised') near(v, a.all * floor + (a.all - a.cells) * 8, 2e-3, what + ': volume');
     if (look === 'skyline') assert.ok(v >= a.all * floor + a.cells * 1 && v <= a.all * floor + a.cells * 9 + 1, what + ': volume ' + v);
   }
+  for (const look of LOOKS.slice(1)) for (const floor of [0, 2]) { // lifted by 5 mm: still closed, and larger by exactly that
+    const o = { ...OPT, look, floor }, up = { ...o, lift: 5 }, v = (x) => volume(unpack(core(pack(d, x))).pos), what = `${name}, ${look}, floor ${floor}, lifted`;
+    assert.equal(unpack(core(pack(d, up, 'stl'))).open, 0, what + ': open edges'); near(v(up) - v(o), a.cells * 5, 2e-3, what + ': volume');
+  }
 });
 test('a broken job gives a message', () => { for (const j of [new Uint8Array(3), new Uint8Array(200), pack(base, OPT).subarray(0, 4000)]) assert.throws(() => unpack(core(j)), Error); });
 test('speed of the largest design', () => { for (const look of LOOKS) { const t = performance.now(), m = unpack(core(pack(designs.many, { ...OPT, look }))); console.log(look, m.part.length, 'triangles', Math.round(performance.now() - t), 'ms'); } });

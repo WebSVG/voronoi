@@ -363,6 +363,7 @@ const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.sl
 const openLibraryLink = async () => { const l = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3)); if (!l) return false; try { if (!known(l.ref)) throw new Error('unknown ' + l.ref); load(fromLibrary(await read(l.ref), l.ref, l.set)); past = []; sync(); } catch (e) { console.error(e); say('The design of this link could not be loaded.'); } return true; };
 addEventListener('hashchange', async () => { if (await openLibraryLink()) return; const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
+document.querySelector('.to3d').addEventListener('click', () => store.set('design', d)); // 3D reads it, also right after a change
 const saved = store.get('design');
 addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => draw());
 const atStart = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3));

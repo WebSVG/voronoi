@@ -6,7 +6,7 @@ import { RoomEnvironment } from './three/RoomEnvironment.js';
 const SIZE = 100; // every shape is drawn at this size, so light and shadow fit both a ring and a door
 const FROM = { start: [-0.95, 0.72], front: [-Math.PI / 2, 0.05], side: [0, 0.05], top: [-Math.PI / 2, Math.PI / 2 - 0.001] };
 
-/** canvas; returns { show, colours, stage, plain, free, look, draw, size, time } */
+/** canvas; returns { show, colours, plain, dark, hand, zoom, look, draw, size, time } */
 export const makeViewer = (canvas) => {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, 5, 2000); cam.up.set(0, 0, 1);
   r.toneMapping = T.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false;
@@ -16,7 +16,7 @@ export const makeViewer = (canvas) => {
   const ground = new T.Mesh(new T.PlaneGeometry(2000, 2000), new T.ShadowMaterial({ opacity: 0.22 })); ground.receiveShadow = true; scene.add(ground);
   const tinted = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), grey = new T.MeshStandardMaterial({ color: '#b4b9bd', roughness: 0.8 });
   const body = new T.Mesh(new T.BufferGeometry(), tinted); body.castShadow = body.receiveShadow = true; body.visible = false; scene.add(body); // drawn without a shape, three.js would pick flat shading for good
-  const turn = new OrbitControls(cam, canvas); turn.enableDamping = false; turn.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.PAN };
+  const turn = new OrbitControls(cam, canvas); turn.enableDamping = false; turn.minDistance = 25; turn.maxDistance = 1200; turn.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.PAN };
   let asked = false, from = 'start', box = new T.Box3(), touched = false;
   const now = () => r.render(scene, cam), draw = () => { if (asked) return; asked = true; requestAnimationFrame(() => { asked = false; now(); }); };
   turn.addEventListener('change', draw); turn.addEventListener('start', () => { touched = true; });
@@ -29,9 +29,11 @@ export const makeViewer = (canvas) => {
     turn.target.copy(mid); cam.position.copy(mid).addScaledVector(dir, far * 1.12); turn.update(); draw();
   };
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (touched) now(); else { look(); now(); } };
-  const free = (on) => { turn.enablePan = turn.enableZoom = on; }; free(false);
   return {
-    look, draw, size, free,
+    look, draw, size,
+    /** what dragging does: 'turn' or 'move'. The other one is on the right button, and two fingers always zoom and move */
+    hand(what) { const m = what === 'move'; turn.mouseButtons.LEFT = m ? T.MOUSE.PAN : T.MOUSE.ROTATE; turn.mouseButtons.RIGHT = m ? T.MOUSE.ROTATE : T.MOUSE.PAN; turn.touches.ONE = m ? T.TOUCH.PAN : T.TOUCH.ROTATE; },
+    zoom(k) { touched = true; const to = cam.position.clone().sub(turn.target); cam.position.copy(turn.target).addScaledVector(to, Math.min(1200, Math.max(25, to.length() / k)) / to.length()); turn.update(); draw(); },
     /** pos and nor: 9 numbers for each triangle in mm; col: the same as linear red, green and blue */
     show({ pos, nor, col, size: mm }) {
       const g = new T.BufferGeometry(), k = SIZE / Math.max(mm.w, mm.h);
