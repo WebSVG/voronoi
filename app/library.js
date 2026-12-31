@@ -29,7 +29,7 @@ const KINDS = {
 };
 const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours', 'Only colours']];
 
-// ---- the section in the panel: four small pictures each, others on each visit ----
+// ---- the section in the panel: four small pictures each, for patterns and ready designs others on each visit ----
 const some = (l, n = 4) => { const c = [...l]; return Array.from({ length: n }, () => c.splice(Math.floor(Math.random() * c.length), 1)[0]); };
 export const section = Object.entries(KINDS).map(([k, [name, tease]]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`).join('');
 // square(id) draws a pattern in a plain square
@@ -38,7 +38,7 @@ export const teaser = async ($, square) => {
   const draw = () => put('pattern', pats.map(square)); draw(); addEventListener('themepick', draw); // the frame has another colour in the dark
   put('ready', some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
   put('shape', SIMPLE.map((x) => ico(x[2], 32, 28, 1)));
-  try { const l = await shapes(); put('shape', some(['A01', 'A04', 'A05', 'A08', 'A09', 'P01', 'P06', 'H05', 'H06', 'H12']).map((r) => outline(l.find((x) => x.ref === r)))); } catch (e) { console.error(e); } // the simple ones stay
+  try { const l = await shapes(); put('shape', ['A01', 'A05', 'A04', 'H06'].map((r) => outline(l.find((x) => x.ref === r)))); } catch (e) { console.error(e); } // the simple ones stay
 };
 const outline = (x) => `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${x.path}"/></svg>`;
 
