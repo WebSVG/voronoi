@@ -23,7 +23,7 @@ const check = (k, name) => `<label class="c"><input type="checkbox" data-check="
 const SECTIONS = [
   ['height', 'Height', `<div class="looks" role="group" aria-label="Look">${Object.entries(LOOK).map(([k, [t, p]]) => `<button class="t" data-look="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>${t}</button>`).join('')}</div><p class="hint" id="lookhint"></p>${row('amount', 'Height')}${row('floor', 'Floor')}<div id="liftbox">${row('lift', 'Lift all cells')}</div><div id="highbox"><h3>Highest</h3><div class="seg" role="group" aria-label="Where the highest cells are">${[['middle', 'Middle'], ['edge', 'Edge'], ['side', 'Right'], ['chance', 'By chance']].map(([v, t]) => `<button data-high="${v}">${t}</button>`).join('')}</div></div><button class="b" id="again">Other heights</button>`],
   ['cells', 'Cells', `${row('count', 'How many')}${row('gap', 'Bar width')}<button class="b" id="shuffle">New pattern</button><p class="hint">Your design in 2D stays as it is. Outline, size and colours come from there.</p><a class="b to2d" href="../">Change the design in 2D</a>`],
-  ['view', 'View', `${check('plain', 'Plain grey, shows only the form')}<p class="hint">Zoom with the mouse wheel or two fingers. The buttons on the picture choose whether dragging turns or moves the shape. Reset brings it back.</p><div id="corebox" hidden><h3>Calculated by</h3><div class="seg" role="group" aria-label="Calculated by"><button data-core="native">Native Rust</button><button data-core="wasm">WebAssembly</button></div><button class="b" id="compare">Compare both</button><p class="hint" id="corenote"></p></div>`]
+  ['view', 'View', `${check('plain', 'Plain grey, shows only the form')}<p class="hint">Zoom with the mouse wheel or two fingers. The buttons on the picture choose whether dragging turns or moves the shape. Reset brings it back.</p>`]
 ];
 const ICON3 = { height: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], cells: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], view: ['M2 14Q16 -2 30 14Q16 30 2 14ZM16 9.5A4.5 4.5 0 1 1 15.9 9.5Z', 0] };
 const shade = (i) => i % 2 ? 'odd' : 'even', IDS = SECTIONS.map((s) => s[0]);
@@ -33,7 +33,7 @@ $('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${sh
 
 // ---- the design and its height ----
 const flat = read('design'), kept = parse(read('three')) || {};
-let d = valid(kept.from === hash(flat) && kept.design || parse(flat)) || valid({}), o = { ...FIRST, ...(kept.opt || {}) }, core = 'wasm', hand = 'turn';
+let d = valid(kept.from === hash(flat) && kept.design || parse(flat)) || valid({}), o = { ...FIRST, ...(kept.opt || {}) }, hand = 'turn';
 if (!LOOK[o.look]) o = { ...FIRST };
 function hash(t) { let h = 7; for (const c of t || '') h = h * 31 + c.charCodeAt(0) | 0; return h; }
 const from = hash(flat), amount = () => o.amounts[o.look] ?? LOOK[o.look][3], opt = () => ({ look: o.look, floor: o.floor, amount: amount(), lift: o.lift, highest: o.highest, seed: o.seed });
@@ -43,14 +43,14 @@ const sync = () => {
   for (const k in value) { const v = value[k](); $(k).max = Math.max(RANGE[k][3], v); $(k).value = v; if (document.activeElement !== $(k + '-n')) $(k + '-n').value = k === 'count' ? v : mm(v); $(k + '-n').classList.remove('bad'); }
   $('amount-t').textContent = LOOK[o.look][2]; $('lookhint').textContent = LOOK[o.look][4]; $('highbox').classList.toggle('off', o.look !== 'skyline'); $('again').disabled = !['skyline', 'facets'].includes(o.look);
   $('liftbox').classList.toggle('off', o.look === 'raised'); $('liftbox').inert = o.look === 'raised';
-  $('highbox').inert = o.look !== 'skyline'; for (const [k, v] of [['look', o.look], ['high', o.highest], ['core', core], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
+  $('highbox').inert = o.look !== 'skyline'; for (const [k, v] of [['look', o.look], ['high', o.highest], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
   $('check-plain').checked = o.plain; $('sum-height').textContent = `${LOOK[o.look][0]}, ${mm(amount())} mm`; $('sum-cells').textContent = `${d.count}, bars ${mm(value.gap())} mm`; $('sum-view').textContent = o.plain ? 'grey' : 'colours';
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length;
 };
 
 // ---- the worker: one job at a time, and while it works only the newest wish waits ----
 const worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' }), waiting = new Map(); let no = 0;
-const ask = (job, more = {}) => new Promise((ok, fail) => { waiting.set(++no, [ok, fail]); worker.postMessage({ no, job, core, ...more }); });
+const ask = (job, more = {}) => new Promise((ok, fail) => { waiting.set(++no, [ok, fail]); worker.postMessage({ no, job, ...more }); });
 worker.onmessage = ({ data }) => { const w = waiting.get(data.no); waiting.delete(data.no); if (data.error) w[1](new Error(data.error)); else w[0](data); };
 worker.onerror = () => { for (const w of waiting.values()) w[1](new Error('The calculation stopped. Reload the page')); waiting.clear(); };
 let view = null; try { view = makeViewer($('view')); } catch (e) { console.error(e); say('This browser cannot show 3D. Saving an STL still works', 1e9); }
@@ -64,7 +64,7 @@ const make = async (patch, design) => {
     try {
       const m = await ask('shape', { opt: opt(), dark: dark(), design: w.design, patch: Object.keys(w.patch).length ? w.patch : null });
       settled = m.design; d = { ...m.design, ...(wish?.patch || {}) }; const s = view ? view.show(m) : null, n = m.idx.length / 3;
-      $('info').textContent = `${s ? s.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; const here = performance.now() - t - m.ms.core; $('times').textContent = m.way ? `Native: ${m.way.rust.toFixed(0)} ms in Rust, ${m.way.way.toFixed(0)} ms for sending ${(m.way.bytes / 1e6).toFixed(1)} MB, ${here.toFixed(0)} ms on this device` : `WebAssembly: ${m.ms.core.toFixed(0)} ms in Rust, ${here.toFixed(0)} ms for the rest`; $('stl').disabled = false; window.lastMs = { ...m.ms, all: performance.now() - t, triangles: n };
+      $('info').textContent = `${s ? s.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; $('stl').disabled = false; window.lastMs = { ...m.ms, all: performance.now() - t, triangles: n };
     } catch (e) { console.error(e); if (view) $('info').textContent = ''; $('stl').disabled = true; say(e.message, 8000); }
   }
   busy = false; spin(false); sync(); clearTimeout(saveT); saveT = setTimeout(keep, 300);
@@ -86,12 +86,11 @@ $('panel').addEventListener('focusout', (e) => { if (e.target.dataset.n) sync();
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
   if (x.look) set({ look: x.look }); else if (x.high) set({ highest: x.high }); else if (x.view) view?.look(x.view); else if (x.hand) { hand = x.hand; view?.hand(hand); sync(); } else if (x.zoom) view?.zoom(+x.zoom);
-  else if (x.core) { core = x.core; make({}); }
   else if (x.open) { open(x.open, closed.has(x.open)); track(); } else if (x.j) jump(x.j); else if (x.mode) { write('controls', x.mode === suits() ? null : x.mode); arrange(); }
   else if (x.do === 'undo' || x.do === 'redo') step(x.do);
   else if (b.id === 'again') set({ seed: o.seed % 9999 + 1 }, 'again');
   else if (b.id === 'shuffle') { mark('shuffle'); make({ seed: (d.seed || 1) % 9999 + 1 }); }
-  else if (b.id === 'look') { theme.set(theme.next()); drawTheme(); } else if (b.id === 'stl') stl(); else if (b.id === 'compare') compare();
+  else if (b.id === 'look') { theme.set(theme.next()); drawTheme(); } else if (b.id === 'stl') stl();
 });
 const stl = async () => {
   $('stl').disabled = true; spin(true);
@@ -148,9 +147,6 @@ const drawTheme = () => {
 };
 addEventListener('themepick', drawTheme);
 
-// ---- the native core, only when the page comes from the local server of ../core ----
-const compare = async () => { $('compare').disabled = true; try { const c = await ask('compare', { opt: opt() }); $('corenote').textContent = c.far === Infinity ? `Different shapes: ${c.triangles[0]} and ${c.triangles[1]} triangles` : `Largest difference ${c.far === 0 ? 'none' : c.far.toExponential(1) + ' mm'}. Native ${c.native.toFixed(0)} ms with the way to the server, WebAssembly ${c.wasm.toFixed(0)} ms.`; } catch (e) { say(e.message); } $('compare').disabled = false; };
-if (!/\.(github\.io|web\.app|firebaseapp\.com)$/.test(location.hostname)) try { const r = await fetch('/core'); if (r.ok && await r.text() === 'native') { if (['localhost', '127.0.0.1'].includes(location.hostname)) core = 'native'; /* over WiFi sending takes far longer than calculating, so there it is a choice */ $('corebox').hidden = $('times').hidden = false; } } catch { /* another server: WebAssembly */ }
 
 const seen = new ResizeObserver(() => view?.size()); seen.observe($('stage'));
 arrange(); view?.plain(o.plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', keep); window.viewer = view;

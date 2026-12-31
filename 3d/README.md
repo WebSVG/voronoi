@@ -17,8 +17,8 @@ The page reads the design that the 2D editor keeps in the browser, and works on 
 
 `../core/` is Rust without dependencies. The same function `run` has two ways out:
 
-- **WebAssembly**, which is what the published site uses. It needs no server.
-- **Native**, behind a local server, to debug. The page then shows a switch between the two and can compare them.
+- **WebAssembly**. The page uses only this, everywhere, in one background worker.
+- **Native**, for tests and to debug the calculation. The local server below also shows the page, which then runs WebAssembly too.
 
       cd core
       cargo run --bin dev            # http://localhost:8080/3d/
