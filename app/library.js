@@ -33,19 +33,21 @@ const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours'
 const some = (l, n = 4) => { const c = [...l]; return Array.from({ length: n }, () => c.splice(Math.floor(Math.random() * c.length), 1)[0]); };
 export const section = Object.entries(KINDS).map(([k, [name, tease]]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`).join('');
 // square(id) draws a pattern in a plain square
-export const teaser = async ($, square) => {
+// ready: other small pictures for the ready designs, such as the ones in 3D
+export const teaser = async ($, square, ready) => {
   const put = (k, l) => { $('minis-' + k).innerHTML = l.map((x) => `<span>${x}</span>`).join(''); }, pats = some(['giraffe', 'turtle', 'crocodile', 'fish', 'honey', 'pebbles', 'glass', 'mud']);
   const draw = () => put('pattern', pats.map(square)); draw(); addEventListener('themepick', draw); // the frame has another colour in the dark
-  put('ready', some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
+  put('ready', ready ? some(ready) : some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
   put('shape', SIMPLE.map((x) => ico(x[2], 32, 28, 1)));
   try { const l = await shapes(); put('shape', ['A01', 'A05', 'A04', 'H06'].map((r) => outline(l.find((x) => x.ref === r)))); } catch (e) { console.error(e); } // the simple ones stay
 };
 const outline = (x) => `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${x.path}"/></svg>`;
 
-/** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file } */
+/** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file;
+    ready: other ready designs, as { groups, list, pic(id), take: [[id, name, sentence]], draw(id) for the takes after the first } } */
 export function makeLibrary(use) {
   const box = document.createElement('dialog'); box.id = 'library'; box.setAttribute('aria-labelledby', 'library-t'); document.body.append(box);
-  let kind = 'pattern', take = 'both', run = 0; const $ = (q) => box.querySelector(q);
+  let kind = 'pattern', take = 'both', part = 0, run = 0; const own = use.ready; const $ = (q) => box.querySelector(q);
   const card = (x) => `<button class="libone${x.on ? ' now' : ''}" data-${x.kind}="${x.id}" data-title="${x.t}"${x.on ? ' aria-current="true"' : ''}><span class="libpic">${x.pic || ''}</span><span class="libtext"><b>${x.t}</b>${x.use ? `<span>${x.use}</span>` : ''}${x.how ? `<span class="hint">${x.how}</span>` : ''}</span></button>`;
   const grid = (l) => `<div class="libgrid">${l.map(card).join('')}</div>`;
   // one picture after the other, so that the page opens at once
@@ -58,20 +60,25 @@ export function makeLibrary(use) {
     shape: async (d) => {
       const me = run, l = SIMPLE.map(([id, t, icon, how, for_]) => ({ kind: 'simple', id, t, use: for_, how, pic: ico(icon, 32, 28, 1), on: d.shape === id })); let failed = '';
       try { l.push(...(await shapes()).map((x) => ({ kind: 'shape', id: x.ref, t: x.title, use: known(x.ref).use, pic: outline(x), on: d.shape === 'custom' && d.custom.name === x.title }))); } catch (e) { console.error(e); failed = '<p class="libsay">The other shapes could not be loaded. Check your connection and open this page again.</p>'; }
-      if (me !== run) return; $('#libbody').innerHTML = `<button class="b dash" data-own>Import your own SVG</button>${failed}${grid(l)}`; fill(l, (x) => x.kind === 'simple' ? use.drawSimple(x.id) : use.drawShape(x.id, x.t));
+      if (me !== run) return; $('#libbody').innerHTML = `${use.own ? '<button class="b dash" data-own>Import your own SVG</button>' : ''}${failed}${grid(l)}`; fill(l, (x) => x.kind === 'simple' ? use.drawSimple(x.id) : use.drawShape(x.id, x.t));
     },
-    ready: (d) => { $('#libbody').innerHTML = `<nav aria-label="Groups">${GROUPS.map((g, i) => `<button class="b" data-group="${i}">${g}</button>`).join('')}</nav>${GROUPS.map((g, i) => `<section data-part-of="${i}"><h3>${g}</h3>${grid(LIST.filter((x) => x.group === i).map((x) => ({ kind: 'ref', id: x.ref, t: x.title, use: x.use, how: x.story, pic: `<img loading="lazy" src="${url(x.ref + '.svg')}" alt="">`, on: d.lib === x.ref })))}</section>`).join('')}`; }
+    ready: (d) => {
+      const groups = own ? own.groups : GROUPS, all = own ? own.list.map((x) => ({ kind: 'ref', ...x, pic: part ? '' : `<img loading="lazy" src="${own.pic(x.id)}" alt="">` })) : LIST.map((x) => ({ kind: 'ref', id: x.ref, t: x.title, group: x.group, use: x.use, how: x.story, pic: `<img loading="lazy" src="${url(x.ref + '.svg')}" alt="">`, on: d.lib === x.ref })), of = (i) => all.filter((x) => x.group === i);
+      $('#libbody').innerHTML = `${own ? `<div class="seg libtake" role="group" aria-label="What to take from a ready design">${own.take.map(([, name], k) => `<button data-part="${k}" aria-pressed="${k === part}">${name}</button>`).join('')}</div>` : ''}<nav aria-label="Groups">${groups.map((g, i) => `<button class="b" data-group="${i}">${g}</button>`).join('')}</nav>${groups.map((g, i) => `<section data-part-of="${i}"><h3>${g}</h3>${grid(of(i))}</section>`).join('')}`;
+      if (own && part) fill(groups.flatMap((g, i) => of(i)), (x) => own.draw(x.id));
+    }
   };
   const show = () => {
-    run++; const d = use.now(), [name, , say] = KINDS[kind]; box.dataset.kind = kind;
-    box.innerHTML = `<div class="libtop"><h2 id="library-t">${name}</h2><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay">${say(d)}</p><div id="libbody"></div></div>`; FILL[kind](d);
+    run++; const d = use.now(), [name, , say] = KINDS[kind]; box.dataset.kind = kind; box.dataset.live = own && (kind !== 'ready' || part) ? 'yes' : '';
+    box.innerHTML = `<div class="libtop"><h2 id="library-t">${name}</h2><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay">${kind === 'ready' && own ? own.take[part][2] : say(d)}</p><div id="libbody"></div></div>`; FILL[kind](d);
   };
   box.addEventListener('click', (e) => {
     e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if ('close' in x) box.close();
     else if (x.take) { take = x.take; show(); $(`[data-take=${take}]`).focus(); }
+    else if (x.part) { part = +x.part; show(); $(`[data-part="${part}"]`).focus(); }
     else if (x.group) { const w = $('.libwall'); w.scrollTo({ top: $(`[data-part-of="${x.group}"]`).offsetTop - w.offsetTop, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-    else { box.close(); if ('own' in x) use.own(); else if (x.ref) use.design(x.ref); else if (x.shape) use.shape(x.shape, x.title); else if (x.simple) use.simple(x.simple); else if (x.skin) use.pattern(x.skin, take); }
+    else { box.close(); if ('own' in x) use.own(); else if (x.ref) use.design(x.ref, own && own.take[part][0]); else if (x.shape) use.shape(x.shape, x.title); else if (x.simple) use.simple(x.simple); else if (x.skin) use.pattern(x.skin, take); }
   });
   box.addEventListener('close', () => { run++; });
   box.addEventListener('keydown', (e) => e.stopPropagation()); // the number keys jump to sections only when the page is closed

@@ -1,7 +1,7 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps } from './design.js';
 import { SECTIONS, HINTS, nextShape, show } from './sections.js';
 import { ico } from './icons.js';
 
@@ -167,11 +167,10 @@ const file = $('file'); let onFile = null;
 const pick = (accept, f) => { file.accept = accept; file.value = ''; onFile = f; file.click(); };
 file.addEventListener('change', () => { if (file.files[0] && onFile) onFile(file.files[0]); });
 // bars that suit the size of the cells, for outlines much smaller or larger than the current one
-const fitBars = (j, w, h) => { const c = Math.sqrt(regionArea(j.rings) * w * h / d.count), r1 = (v) => Math.max(0.1, Math.round(v * 10) / 10); return d.gap > c * 0.25 || d.gap < c * 0.05 ? { gap: r1(c * 0.15), rim: r1(c * 0.2) } : {}; };
 const useParts = (name, fresh = false) => {
   const j = joinParts(parts.filter((p) => p.on)); if (!j) { say('Keep at least one shape.'); return false; }
   const size = { w: Math.min(LIM.w[1], Math.max(LIM.w[0], j.w)), h: Math.min(LIM.h[1], Math.max(LIM.h[0], j.h)) };
-  change('import' + Date.now(), { shape: 'custom', custom: { name, rings: j.rings }, lock: true, ...size, ...(fresh ? fitBars(j, size.w, size.h) : {}) }); parts.owner = d.custom; zoom = null; return true;
+  change('import' + Date.now(), { shape: 'custom', custom: { name, rings: j.rings }, lock: true, ...size, ...(fresh ? fitBars(d, j.rings, size.w, size.h) : {}) }); parts.owner = d.custom; zoom = null; return true;
 };
 const openSvg = async (f) => {
   try {
@@ -277,19 +276,16 @@ const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observ
 const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !$('bd-' + id).hidden, panel, tabs });
 
 const lost = (e) => { console.error(e); say('This design could not be loaded. Check your connection and try again.'); };
-// another outline, as large as the one before it; bars change only when they don't suit the new cells
-const outlines = new Map(), shaped = async (ref, title) => {
-  if (!outlines.has(ref)) { const r = check(await read(ref)); outlines.set(ref, { w: r.w, h: r.h, custom: { name: title, rings: r.custom.rings } }); }
-  const { w: rw, h: rh, custom } = outlines.get(ref), k = Math.max(d.w, d.h) / Math.max(rw, rh), w = Math.max(LIM.w[0], rw * k), h = Math.max(LIM.h[0], rh * k); return { shape: 'custom', custom, lock: true, w, h, ...fitBars(custom, w, h) };
-};
+// another outline of the library
+const outlines = new Map(), other = async (ref, title) => { if (!outlines.has(ref)) outlines.set(ref, check(await read(ref))); return shaped(d, outlines.get(ref), title); };
 const picture = (n) => `<svg viewBox="${-n.w / 60} ${-n.h / 60} ${n.w * 31 / 30} ${n.h * 31 / 30}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 130)}</svg>`;
 const library = makeLibrary({
   now: () => d, own: () => DO.import(),
-  design: async (ref) => { try { load(fromLibrary(await read(ref), ref, { unit: d.unit }), 'This design could not be read.'); } catch (e) { lost(e); } },
+  design: async (ref) => { try { load(bring(d, fromLibrary(await read(ref), ref)), 'This design could not be read.'); } catch (e) { lost(e); } },
   simple: (id) => { zoom = null; change('shape' + Date.now(), { shape: id }); },
-  shape: async (ref, title) => { try { const p = await shaped(ref, title); zoom = null; change('shape' + Date.now(), p); } catch (e) { lost(e); } },
+  shape: async (ref, title) => { try { const p = await other(ref, title); zoom = null; change('shape' + Date.now(), p); } catch (e) { lost(e); } },
   pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say('The colours show when you make Pieces or Both.'); },
-  drawPattern: (id, take) => picture(edit(d, wear(d, id, take))), drawSimple: (id) => picture(edit(d, { shape: id })), drawShape: async (ref, title) => picture(edit(d, await shaped(ref, title)))
+  drawPattern: (id, take) => picture(edit(d, wear(d, id, take))), drawSimple: (id) => picture(edit(d, { shape: id })), drawShape: async (ref, title) => picture(edit(d, await other(ref, title)))
 });
 // a few cells of a pattern in a plain square
 const square = (id) => { const p = skinOf(id), count = Math.min(30, Math.round(p.n / 4)), n = check({ v: 2, w: 40, h: 40, look: 'both', skin: id, palette: p.col, mix: id, count, gap: p.gap * 40 / Math.sqrt(count), rim: 0, round: p.round }); return `<svg viewBox="0 0 40 40" aria-hidden="true">${paint(n, 0.5)}</svg>`; };
@@ -363,9 +359,10 @@ const linked = () => location.hash.startsWith('#d=') ? fromLink(location.hash.sl
 const openLibraryLink = async () => { const l = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3)); if (!l) return false; try { if (!known(l.ref)) throw new Error('unknown ' + l.ref); load(fromLibrary(await read(l.ref), l.ref, l.set)); past = []; sync(); } catch (e) { console.error(e); say('The design of this link could not be loaded.'); } return true; };
 addEventListener('hashchange', async () => { if (await openLibraryLink()) return; const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
-document.querySelector('.to3d').addEventListener('click', () => store.set('design', d)); // 3D reads it, also right after a change
+// 3D shows the same design and goes on with the same steps of undo
+addEventListener('pagehide', () => { store.set('design', d); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 const saved = store.get('design');
 addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => draw());
 const atStart = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3));
-d = (!atStart && linked()) || (saved && check(saved)) || first();
+d = (!atStart && linked()) || (saved && check(saved)) || first(); [past, future] = lastSteps();
 draw(); if (atStart) openLibraryLink(); teaser($, square);

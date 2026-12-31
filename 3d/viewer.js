@@ -45,6 +45,8 @@ export const makeViewer = (canvas) => {
     colours(col) { body.geometry.setAttribute('color', new T.BufferAttribute(col, 3)); draw(); },
     plain(on) { body.material = on ? grey : tinted; draw(); },
     dark(on) { ground.material.opacity = on ? 0.45 : 0.2; draw(); },
+    /** a small picture of what is shown, on nothing */
+    picture() { now(); return canvas.toDataURL('image/webp', 0.86); },
     /** ms for one picture, measured until the graphics card is done */
     time() { const g = r.getContext(), px = new Uint8Array(4), one = () => { now(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); }; for (let i = 0; i < 5; i++) one(); const a = performance.now(); for (let i = 0; i < 20; i++) one(); return (performance.now() - a) / 20; }
   };

@@ -1,13 +1,15 @@
 //! Bytes in, bytes out. Everything is little-endian.
 //!
+//! The numbers of the choices are their places in the lists of `ONE3` in app/design.js.
+//!
 //! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, lift, highest, seed, w, h,
-//! rise, mixed, tilt, bend, bent, wall, then the rings where the raised rim ends,
+//! rise, mixed, tilt, bend, bent, across, wall, then the rings where the raised rim ends,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
-//!   u32 corners (3 each), u32 runs (part and number of points)
+//!   u32 corners (3 each), u32 runs (part and number of points), f32 how high the rule wants each run
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 0, a problem: count bytes of text
 
@@ -44,26 +46,27 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let what = i.num()?;
     let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, 4 => Look::Hollows, _ => return Err("Unknown look".into()) };
     let (floor, amount, lift) = (i.num()?, i.num()?, i.num()?);
-    let highest = match i.num()? as i32 { 1 => Highest::Edge, 2 => Highest::Side, 3 => Highest::Chance, 4 => Highest::Around, 5 => Highest::Hills, 6 => Highest::Inside, _ => Highest::Middle };
+    let highest = match i.num()? as i32 { 1 => Highest::Middle, 2 => Highest::Edge, 3 => Highest::Inside, 4 => Highest::Side, 5 => Highest::Around, 6 => Highest::Hills, 7 => Highest::Chance, _ => Highest::Level };
     let (seed, w, h) = (i.num()? as u32, i.num()?, i.num()?);
     let (rise, mixed) = (i.num()?, i.num()?.clamp(0.0, 1.0));
     let tilt = match i.num()? as i32 { 1 => Tilt::Out, 2 => Tilt::In, 3 => Tilt::Right, _ => Tilt::Chance };
-    let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Fold, 3 => Bend::Wave, 4 => Bend::Arch, _ => Bend::None };
-    let (bent, wall, inner) = (i.num()?, i.num()?, i.rings()?);
+    let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Dome, 3 => Bend::Arch, 4 => Bend::Fold, 5 => Bend::Wave, _ => Bend::None };
+    let (bent, across, wall, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.rings()?);
     let region = i.rings()?;
     let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
-    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, wall, inner, seed, w, h, region, cells })?;
+    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, inner, seed, w, h, region, cells })?;
     if what == 2.0 {
         let (f, open) = (m.stl(), m.open_edges());
         let mut o = head(2, f.len(), open, f.len());
         o.extend(f);
         return Ok(o);
     }
-    let mut o = head(1, m.pos.len() / 3, m.idx.len() / 3, m.pos.len() * 4 + m.nor.len() + m.idx.len() * 4 + m.runs.len() * 8);
+    let mut o = head(1, m.pos.len() / 3, m.idx.len() / 3, m.pos.len() * 4 + m.nor.len() + m.idx.len() * 4 + m.runs.len() * 12);
     o[12..16].copy_from_slice(&(m.runs.len() as u32).to_le_bytes());
     m.pos.iter().for_each(|v| o.extend(v.to_le_bytes()));
     o.extend(m.nor.iter().map(|&v| v as u8));
     m.idx.iter().chain(m.runs.iter().flatten()).for_each(|v| o.extend(v.to_le_bytes()));
+    m.runs.iter().for_each(|r| o.extend(m.high.get(&r[0]).copied().unwrap_or(0.0).to_le_bytes()));
     Ok(o)
 }
 pub fn run(job: &[u8]) -> Vec<u8> {

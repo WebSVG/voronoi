@@ -1,6 +1,6 @@
 # The 3D page
 
-Turns the design of the 2D editor into a solid. First step: **Height**. Plain JavaScript modules for the page, Rust for all 3D calculation.
+Shows the design of the 2D editor as a solid. Plain JavaScript modules for the page, Rust for all 3D calculation.
 
 | File | What it does |
 | --- | --- |
@@ -8,10 +8,18 @@ Turns the design of the 2D editor into a solid. First step: **Height**. Plain Ja
 | `worker.js` | Works away from the page: changes the design, asks the core, adds the colours |
 | `job.js` | The bytes that go to the core and come back. The other side is `../core/src/job.rs` |
 | `viewer.js` | Our layer around three.js. Nothing else on the page calls three.js |
+| `ready.js`, `ready/` | The 20 ready designs in 3D and their pictures |
 | `three/` | three.js 0.187.0, unchanged, with its licence. Taken from npm |
 | `core.wasm` | The core, built by `node core/build.mjs`. Commit it together with a change in `../core` |
 
-The page reads the design that the 2D editor keeps in the browser, and works on a copy.
+## One design, made of parts
+
+2D and 3D show the same design. Its relief, form and colours from low to high are the field `solid` of the design, with all choices and limits in `../app/design.js`. `solid` is null until the design was in 3D. The file, the link and undo carry it like everything else.
+
+- Shape, pattern, relief, highest place, form and colours can each be swapped alone. The core has no special case for any mix, and the tests try the mixes.
+- A setting that does nothing with the other parts rests: it is grey and keeps its value.
+- A ready design is only a list of settings in `ready.js`. After a change there, take its picture again with `ready-pics.mjs` in voronoi-context, `plans/2026-12/31/ready-3d/source/`.
+- The pictures for choosing a shape or a pattern are the user's own design, made by the same worker and a second small viewer.
 
 ## The core
 

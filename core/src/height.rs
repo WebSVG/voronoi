@@ -23,6 +23,8 @@ pub enum Look {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Highest {
+    /// all the same
+    Level,
     Middle,
     Edge,
     Side,
@@ -46,13 +48,15 @@ pub enum Tilt {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Bend {
     None,
-    /// the rim goes up around a flat foot
+    /// the rim goes up around a flat foot, level all around for round and oval outlines
     Bowl,
+    /// the middle goes up
+    Dome,
+    /// a tunnel: up in the middle line, down at two sides
+    Arch,
     /// both sides go up from the middle line
     Fold,
     Wave,
-    /// the middle goes up
-    Arch,
 }
 pub struct Cell {
     pub index: u32,
@@ -66,14 +70,16 @@ pub struct Design {
     /// all cells stand this much higher, on a straight foot of their own outline. Not for `Look::Raised`
     pub lift: f64,
     pub highest: Highest,
-    /// mm between the lowest and the highest cell. For raised bars: how much higher their top gets
+    /// the climb: mm between the lowest and the highest place. It adds to the height that the look gives
     pub rise: f64,
     /// how much chance is in the heights, 0 to 1
     pub mixed: f64,
     pub tilt: Tilt,
     pub bend: Bend,
-    /// mm, below 0 bends the other way
+    /// mm between the lowest and the highest place of the bend
     pub bent: f64,
+    /// arch, fold and wave go from below to above instead of from left to right
+    pub across: bool,
     /// the outer rim stands this much above the plate. `inner` is where it ends
     pub wall: f64,
     pub inner: Vec<Vec<P>>,
@@ -330,6 +336,7 @@ fn rule(d: &Design, p: P, plate: &[Vec<Vec<P>>], deep: f64) -> f64 {
         Highest::Middle => (-r * r * 6.0).exp(),
         Highest::Edge => 1.0 - (-r * r * 6.0).exp(),
         Highest::Side => (p[0] / d.w + 0.5).clamp(0.0, 1.0),
+        Highest::Level => 0.0,
         Highest::Chance => 0.5,
         Highest::Around => (p[0].atan2(p[1]) / std::f64::consts::TAU).rem_euclid(1.0),
         Highest::Hills => {
@@ -445,7 +452,8 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
     let floor = d.floor.max(0.0);
     let raised = d.look == Look::Raised;
     let hollow = d.look == Look::Hollows;
-    let floor = if hollow { floor.max(0.8) } else { floor }; // a hollow needs something below it
+    // a hollow needs something below it, and a form or a rim needs a plate that holds the cells together
+    let floor = floor.max(if hollow { 0.8 } else if !raised && (d.bend != Bend::None || d.wall > 0.0) { 1.0 } else { 0.0 });
     let amount = d.amount.max(0.1);
     let lift = d.lift.max(0.0);
     // level of the frame: the top of the bars, or the plate the cells stand on
@@ -495,7 +503,12 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                 b.flat(&a, &|_| 0.0, false, i);
             }
             let mixed = |v: f64| v * (1.0 - d.mixed) + d.mixed * chance(i, d.seed, 4);
-            let v = if d.highest == Highest::Chance { chance(i, d.seed, 3) } else { mixed(rule(d, c, &plate, deep)) };
+            let v = match d.highest {
+                Highest::Level => 0.0,
+                Highest::Chance => chance(i, d.seed, 3),
+                _ => mixed(rule(d, c, &plate, deep)),
+            };
+            b.m.high.insert(i, v as f32);
             let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
             if hollow {
                 let h = amount.min(size * 1.1);
@@ -510,7 +523,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                 }
                 continue;
             }
-            let lift = lift + if d.look == Look::Skyline { 0.0 } else { d.rise.max(0.0) * v };
+            let lift = lift + d.rise.max(0.0) * v;
             let blob = if d.look == Look::Pebbles && a.len() == 1 { heart(&a[0]) } else { None };
             if let Some(top) = blob {
                 let foot = lift + if level == 0.0 { STEP } else { 0.0 }; // a loose stone gets an edge to stand on
@@ -541,7 +554,7 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                     Box::new(move |_| h)
                 }
                 _ => {
-                    let h = level + STEP + lift + amount * v;
+                    let h = level + lift + amount;
                     Box::new(move |_| h)
                 }
             };
@@ -555,24 +568,32 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
         return Err("Nothing is left to show. Try narrower bars".into());
     }
     let size = d.w.max(d.h);
-    let slope = if raised { d.rise } else { 0.0 };
+    let slope = if raised || hollow { d.rise.max(0.0) } else { 0.0 };
     if slope != 0.0 || d.bend != Bend::None {
-        finer(&mut m, size / 70.0);
+        finer(&mut m, size / 60.0);
     }
     if slope != 0.0 {
-        shift(&mut m, &|z, _| z as f32 >= level as f32, &|p| slope * rule(d, p, &plate, deep.max(size / 8.0)));
+        shift(&mut m, &|z, _| if hollow { z > 0.0 } else { z as f32 >= level as f32 }, &|p| slope * rule(d, p, &plate, deep.max(size / 8.0)));
     }
-    let far = d.w.min(d.h) / 2.0;
-    let up = d.bent;
-    match d.bend {
-        Bend::None => {}
-        Bend::Bowl => shift(&mut m, &|_, _| true, &|p| {
-            let t = ((p[0].hypot(p[1]) / far - 0.3) / 0.7).max(0.0);
-            up * t * t / (0.35 + 0.65 * t)
-        }),
-        Bend::Fold => shift(&mut m, &|_, _| true, &|p| up * ((p[0] / d.w * 2.0).hypot(0.12) - 0.12)),
-        Bend::Wave => shift(&mut m, &|_, _| true, &|p| up * (0.5 + 0.5 * ((p[0] + p[1] * 0.35) / d.w * 4.0 * std::f64::consts::PI).sin())),
-        Bend::Arch => shift(&mut m, &|_, _| true, &|p| up * (1.0 - (p[0] / d.w * 2.0).powi(2) - (p[1] / d.h * 2.0).powi(2) * 0.6)),
+    let raw = |p: P| {
+        let (x, y) = (p[0] / d.w * 2.0, p[1] / d.h * 2.0);
+        let (x, y) = if d.across { (y, x) } else { (x, y) };
+        match d.bend {
+            Bend::None => 0.0,
+            Bend::Bowl => {
+                let t = ((x.hypot(y) - 0.3) / 0.7).max(0.0);
+                t * t / (0.35 + 0.65 * t)
+            }
+            Bend::Dome => -x * x - 0.6 * y * y,
+            Bend::Arch => -x * x,
+            Bend::Fold => x.hypot(0.12),
+            Bend::Wave => ((x + y * 0.2) * 2.0 * std::f64::consts::PI).sin(),
+        }
+    };
+    if d.bend != Bend::None {
+        let (lo, hi) = m.pos.chunks_exact(3).map(|p| raw([p[0] as f64, p[1] as f64])).fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
+        let k = d.bent.max(0.0) / (hi - lo).max(1e-9);
+        shift(&mut m, &|_, _| true, &|p| k * raw(p));
     }
     let low = m.pos.iter().skip(2).step_by(3).fold(f32::MAX, |a, &b| a.min(b));
     if low != 0.0 {

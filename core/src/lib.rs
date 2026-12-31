@@ -20,6 +20,8 @@ pub struct Mesh {
     pub idx: Vec<u32>,
     /// what the points belong to, in their order: a cell or `height::FRAME`, and how many points
     pub runs: Vec<[u32; 2]>,
+    /// how high the rule wants each cell, 0 to 1, for colours that follow it
+    pub high: std::collections::HashMap<u32, f32>,
 }
 impl Mesh {
     /// adds points of one part, each with its direction, and gives the number of the first one
