@@ -9,7 +9,7 @@
 //!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
-//!   u32 corners (3 each), u32 runs (part and number of points), f32 how high the rule wants each run
+//!   u32 corners (3 each), u32 runs (part and number of points)
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 0, a problem: count bytes of text
 
@@ -66,7 +66,6 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     m.pos.iter().for_each(|v| o.extend(v.to_le_bytes()));
     o.extend(m.nor.iter().map(|&v| v as u8));
     m.idx.iter().chain(m.runs.iter().flatten()).for_each(|v| o.extend(v.to_le_bytes()));
-    m.runs.iter().for_each(|r| o.extend(m.high.get(&r[0]).copied().unwrap_or(0.0).to_le_bytes()));
     Ok(o)
 }
 pub fn run(job: &[u8]) -> Vec<u8> {

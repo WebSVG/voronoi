@@ -1,7 +1,7 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, inks, withInks } from './design.js';
 import { SECTIONS, HINTS, nextShape, show } from './sections.js';
 import { ico } from './icons.js';
 
@@ -121,7 +121,7 @@ const toolNote = () => {
   const few = work(d).tooSmall, size = `${show(d.tool, d.unit)} ${d.unit}`;
   return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look !== 'frame' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
 };
-const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. Its openings are empty.' : d.look === 'pieces' ? 'The file has only the pieces, with their colours.' : 'The SVG has the pieces, and the frame as one shape below them.';
+const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. Its openings are empty.' : climbing(d) ? 'The colours go from low to high, as chosen in 3D.' : d.look === 'pieces' ? 'The file has only the pieces, with their colours.' : 'The SVG has the pieces, and the frame as one shape below them.';
 // a tool locks the lower part of roundness; the design keeps the wish, so it comes back with a smaller tool
 const lock = () => d.tool && d.look !== 'lines' ? work(d).roundFrom : 0, roundness = () => Math.max(d.round, lock());
 const sync = () => {
@@ -141,8 +141,8 @@ const sync = () => {
 };
 // one field for each colour; they stay in place while a colour is being picked
 const swatches = () => {
-  const l = d.palette || [d.tint], box = $('swatches'); if (box.childElementCount !== l.length) box.innerHTML = l.map((_, i) => `<input type="color" id="cell-colour-${i}" data-c="${i}" aria-label="Cells colour ${i + 1}" title="Pick a colour of the cells">`).join('');
-  l.forEach((c, i) => { box.children[i].value = c; }); document.querySelector('[data-do=less]').disabled = !d.palette || placed(d); document.querySelector('[data-do=more]').disabled = l.length > 7 || placed(d); // here each colour has its place
+  const l = inks(d), box = $('swatches'); if (box.childElementCount !== l.length) box.innerHTML = l.map((_, i) => `<input type="color" id="cell-colour-${i}" data-c="${i}" aria-label="Cells colour ${i + 1}" title="Pick a colour of the cells">`).join('');
+  l.forEach((c, i) => { box.children[i].value = c; }); document.querySelector('[data-do=less]').disabled = climbing(d) ? l.length < 3 : !d.palette || placed(d); document.querySelector('[data-do=more]').disabled = l.length > 7 || !climbing(d) && placed(d); // here each colour has its place
 };
 let thumbFor = null;
 const thumb = () => {
@@ -223,7 +223,7 @@ const savePicture = async () => {
 const DO = {
   undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
   shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1, parts: null, areas: null }), one: () => change('one', { colours: 0, tint: d.palette ? d.palette[0] : d.tint, palette: null, mix: null, parts: null, areas: null }), auto: () => change('auto', { frame: null }), free: () => change('free', { skin: null }),
-  more: () => { const l = d.palette || [d.tint]; change('more' + l.length, { palette: [...l, lighter(l[l.length - 1])], colours: d.palette ? d.colours : 0 }); }, less: () => { const l = d.palette.slice(0, -1); change('less' + l.length, l.length > 1 ? { palette: l } : { palette: null, mix: null, tint: l[0], colours: 0 }); }, fxoff: () => change('fx', { fx: false }),
+  more: () => { const l = inks(d); if (climbing(d)) return change('more' + l.length, withInks(d, [...l, lighter(l[l.length - 1])])); change('more' + l.length, { palette: [...l, lighter(l[l.length - 1])], colours: d.palette ? d.colours : 0 }); }, less: () => { const l = inks(d).slice(0, -1); if (climbing(d)) return change('less' + l.length, withInks(d, l)); change('less' + l.length, l.length > 1 ? { palette: l } : { palette: null, mix: null, tint: l[0], colours: 0 }); }, fxoff: () => change('fx', { fx: false }),
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
   link: async () => {
@@ -252,7 +252,7 @@ const sized = (k, v) => { // width and height may be tied together
 };
 document.addEventListener('input', (e) => {
   const { k, n, check: c } = e.target.dataset;
-  const col = e.target.dataset.c; if (col) change('cell' + col, d.palette ? { palette: d.palette.map((v, i) => i === +col ? e.target.value : v) } : { tint: e.target.value, colours: 0 });
+  const col = e.target.dataset.c; if (col) change('cell' + col, climbing(d) ? withInks(d, inks(d).map((v, i) => i === +col ? e.target.value : v)) : d.palette ? { palette: d.palette.map((v, i) => i === +col ? e.target.value : v) } : { tint: e.target.value, colours: 0 });
   if (e.target.id === 'frame') change('frame', { frame: e.target.value });
   if (c) change(c, { [c]: e.target.checked });
   if (k) change(k, { [k]: +e.target.value });

@@ -508,7 +508,6 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
                 Highest::Chance => chance(i, d.seed, 3),
                 _ => mixed(rule(d, c, &plate, deep)),
             };
-            b.m.high.insert(i, v as f32);
             let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
             if hollow {
                 let h = amount.min(size * 1.1);

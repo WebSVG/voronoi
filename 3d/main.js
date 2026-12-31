@@ -1,7 +1,7 @@
 // The 3D page. It shows the same design as the 2D editor and adds relief and form to it, see `solid` in ../app/design.js.
 // A design is made of parts that can each be swapped alone: shape, pattern, relief, form and colours. None is a special case.
 import { makeViewer } from './viewer.js';
-import { LIM, LIM3, FLAT, AMOUNT, solidOf, check as valid, work, colour, shaped, bring, wear, frameColour, keepSteps, lastSteps } from '../app/design.js';
+import { LIM, LIM3, FLAT, AMOUNT, solidOf, check as valid, work, colour, shaped, bring, wear, frameColour, climbing, inks, withInks, keepSteps, lastSteps } from '../app/design.js';
 import { skinOf, toPath } from '../engine/index.js';
 import { makeTour } from '../app/tour.js';
 import { makeLibrary, section as choices, teaser, chosen, read as readRef } from '../app/library.js';
@@ -59,7 +59,6 @@ $('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${sh
 let d = valid(parse(read('design'))) || valid({}), hand = 'turn', plain = !!parse(read('plain')), s = solidOf(d); try { localStorage.removeItem('voronoi:three'); } catch { /* private window */ }
 const amount = () => s.amounts[s.look] ?? AMOUNT[s.look], value = { amount, floor: () => s.floor, lift: () => s.lift, edge: () => s.edge, climb: () => s.climb, mixed: () => Math.round(s.mixed * 100), bent: () => s.bent, count: () => d.count, gap: () => Math.max(0.6, d.gap) };
 const mm = (v) => String(+(+v).toFixed(1)), few = (l) => l.filter(Boolean).join(', ');
-const inks = () => s.tone === 'climb' ? s.ramp : d.palette || [d.tint];
 // A setting that does nothing with the other parts rests: it is grey, keeps its value and comes back with them.
 const sync = () => {
   s = solidOf(d);
@@ -67,8 +66,8 @@ const sync = () => {
   const rest = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; }, cells = !['raised', 'hollows'].includes(s.look), level = s.high === 'level';
   $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; $('floorhint').hidden = !(cells && s.floor < 1 && (s.form !== 'flat' || s.edge > 0));
   rest('climbbox', level && !(s.look === 'facets' && s.tilt === 'chance')); rest('row-climb', level); rest('row-mixed', level || s.high === 'chance'); rest('liftbox', !cells); rest('bentbox', s.form === 'flat'); rest('acrossbox', !['arch', 'fold', 'wave'].includes(s.form));
-  $('tonehint').textContent = s.tone === 'own' ? 'The same colours as in 2D.' : level ? 'All cells are level now, so the colours of the drawing show. Choose under Relief where the piece is highest.' : 'The colours follow the place you chose under Highest. Climb can be 0.';
-  const l = inks(), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (s.tone === 'climb' ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
+  $('tonehint').textContent = s.tone === 'own' ? 'The colours of the drawing.' : level ? 'All cells are level now, so the colours of the drawing show. Choose under Relief where the piece is highest.' : 'The colours follow the place you chose under Highest. Climb can be 0.';
+  const l = inks(d), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (climbing(d) ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
   for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
   $('check-plain').checked = plain; $('check-stand').checked = s.stand;
   $('sum-choose').textContent = chosen(d); $('sum-relief').textContent = few([LOOK[s.look][0], !level && s.climb > 0 && `climbs ${mm(s.climb)} mm`]); $('sum-form').textContent = s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`; $('sum-cells').textContent = `${d.count}, bars ${mm(value.gap())} mm`; $('sum-colours').textContent = s.tone === 'own' ? 'of the drawing' : 'low to high'; $('sum-view').textContent = few([s.stand && 'upright', plain && 'grey']);
@@ -103,13 +102,13 @@ const mark = (what) => { const t = Date.now(); if (what !== held || t - heldT > 
 const step = (way) => { const [a, b] = way === 'undo' ? [past, future] : [future, past]; if (!a.length) return; b.push(now()); held = ''; d = settled = a.pop(); make({}, d); };
 const change = (patch, what = Object.keys(patch)[0]) => { mark(what); d = { ...d, ...patch }; make(patch); }, set = (patch, what = Object.keys(patch)[0]) => change({ solid: { ...solidOf(d), ...patch } }, what), whole = (n, from) => { if (!n) return; mark('all' + Date.now()); turn = from; d = n; make({}, n); };
 const put = (k, v) => { if (k === 'amount') set({ amounts: { ...s.amounts, [s.look]: v } }, k); else if (k === 'mixed') set({ mixed: v / 100 }); else if (k in FLAT) set({ [k]: v }); else change({ [k]: v }); };
-const paintWith = (l, what) => s.tone === 'climb' ? set({ ramp: l }, what) : change(l.length > 1 ? { palette: l, ...(d.palette?.length === l.length ? {} : { parts: null, areas: null }) } : { palette: null, mix: null, parts: null, areas: null, colours: 0, tint: l[0] }, what);
+const paintWith = (l, what) => change(withInks(d, l), what);
 
 // ---- controls ----
 $('panel').addEventListener('input', (e) => {
   const t = e.target, x = t.dataset; if (x.k) put(x.k, +t.value);
   else if (x.n) { const k = x.n, v = parseFloat(t.value.replace(',', '.')), [lo, hi] = limit(k), fine = v >= lo && v <= hi; if (fine) put(k, k === 'count' ? Math.round(v) : v); t.classList.toggle('bad', !fine); }
-  else if (x.ink) paintWith(inks().map((c, i) => i === +x.ink ? t.value : c), 'ink' + x.ink);
+  else if (x.ink) paintWith(inks(d).map((c, i) => i === +x.ink ? t.value : c), 'ink' + x.ink);
   else if (t.id === 'frame') change({ frame: t.value });
   else if (x.check === 'stand') { turn = 'start'; set({ stand: t.checked }); }
   else if (x.check === 'plain') { plain = t.checked; view?.plain(plain); write('plain', plain); sync(); }
@@ -122,7 +121,7 @@ document.addEventListener('click', (e) => {
   else if (x.open) { open(x.open, closed.has(x.open)); track(); } else if (x.j) jump(x.j); else if (x.mode) { write('controls', x.mode === suits() ? null : x.mode); arrange(); }
   else if (x.do === 'undo' || x.do === 'redo') step(x.do);
   else if (b.id === 'again') set({ seed: s.seed % 9999 + 1 }, 'again');
-  else if (b.id === 'more') paintWith([...inks(), inks().at(-1)], 'more'); else if (b.id === 'less') paintWith(inks().slice(0, -1), 'less');
+  else if (b.id === 'more') paintWith([...inks(d), inks(d).at(-1)], 'more'); else if (b.id === 'less') paintWith(inks(d).slice(0, -1), 'less');
   else if (b.id === 'shuffle') change({ seed: d.seed % 9999 + 1 }, 'shuffle');
   else if (b.id === 'look') { theme.set(theme.next()); drawTheme(); } else if (b.id === 'stl') stl();
 });

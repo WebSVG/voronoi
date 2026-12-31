@@ -23,7 +23,7 @@ export const unpack = (bytes) => {
   if (kind === 0) throw new Error(new TextDecoder().decode(b.subarray(16, 16 + n)));
   if (kind === 2) return { file: b.slice(16, 16 + n), open: extra };
   const tris = extra, runs = new Uint32Array(b.buffer, b.byteOffset, 4)[3]; let from = at; const take = (Kind, bytes) => new Kind(b.buffer.slice(from, from += bytes));
-  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), high: take(Float32Array, runs * 4) };
+  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8) };
 };
 export const isFrame = (part) => part === FRAME;
 

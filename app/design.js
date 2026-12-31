@@ -75,7 +75,28 @@ const byPart = memo((d) => {
   return (i) => of.get(i) || d.palette[0];
 }, 3);
 export const placed = (d) => !!d.palette && !!(d.parts || d.areas); // each colour has its place
-export const colour = (d) => placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
+// from low to high: how high the 3D side wants each cell, 0 to 1, by the rule under Highest. The same rule as `rule` in core/src/height.rs, a test compares both
+export const climbing = (d) => d.solid?.tone === 'climb' && d.solid.high !== 'level';
+const chance = (i, seed, k) => { const m = Math.imul; let a = m(i, 0x9E3779B1) ^ m(seed, 0x85EBCA77) ^ m(k, 0xC2B2AE3D); for (let n = 0; n < 2; n++) { a = m(a ^ a >>> 15, 0x2C1B3C6D); a = m(a ^ a >>> 12, 0x297A2D39); } return ((a ^ a >>> 15) >>> 0) / 4294967296; };
+const middle = (r) => { const o = r[0]; let x = 0, y = 0, s = 0; r.forEach((a, k) => { const b = r[(k + 1) % r.length], c = (a[0] - o[0]) * (b[1] - o[1]) - (b[0] - o[0]) * (a[1] - o[1]); x += (a[0] + b[0] - 2 * o[0]) * c; y += (a[1] + b[1] - 2 * o[1]) * c; s += c; }); return s ? [o[0] + x / (3 * s), o[1] + y / (3 * s)] : o; };
+const away = ([x, y], rings) => { let m = Infinity; for (const r of rings) for (let k = 0; k < r.length; k++) { const a = r[k], b = r[(k + 1) % r.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, (u * (x - a[0]) + v * (y - a[1])) / Math.max(u * u + v * v, 1e-12))), e = x - a[0] - u * t, f = y - a[1] - v * t; m = Math.min(m, e * e + f * f); } return Math.sqrt(m); };
+export const climbs = memo((d) => {
+  const s = solidOf(d), { w, h } = d, rings = region(d), size = (p) => Math.abs(regionArea([p])), at = new Map(work(d.look === 'lines' ? { ...d, look: 'both' } : d).cells.map((c) => [c.i, middle(c.paths.map((p) => toPoints(p)).reduce((a, b) => size(b) > size(a) ? b : a))]));
+  const far = s.high === 'inside' && new Map([...at].map(([i, p]) => [i, away(p, rings)])), deep = far && Math.max(1, ...far.values()), dome = (x, y) => Math.exp(-6 * (x * x + y * y) / ((w * w + h * h) / 4));
+  const rule = { level: () => 0, middle: dome, edge: (x, y) => 1 - dome(x, y), side: (x) => x / w + 0.5, around: (x, y) => (Math.atan2(x, y) / (2 * Math.PI) + 1) % 1, inside: (x, y, i) => { const e = Math.min(1, far.get(i) / deep); return Math.sqrt(e * (2 - e)); },
+    hills: (x, y) => { const k = Math.max(w, h) * 0.42, t = s.seed * 1.7, a = x / k, b = y / k; return Math.max(0, Math.min(1, (Math.sin(a * 2.6 + t) * Math.cos(b * 2.9 + t * 0.6) + 0.5 * Math.sin(a * 5.3 - b * 3.1 + t * 1.3) + 0.25 * Math.sin(b * 8 + a * 6.1 + t)) / 2.6 + 0.5)); } }[s.high];
+  return new Map([...at].map(([i, [x, y]]) => [i, s.high === 'chance' ? chance(i, s.seed, 3) : s.high === 'level' ? 0 : rule(x - w / 2, h / 2 - y, i) * (1 - s.mixed) + s.mixed * chance(i, s.seed, 4)]));
+}, 3);
+const light = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, dim = (v) => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+export const linear = (c) => [1, 3, 5].map((k) => light(parseInt(c.slice(k, k + 2), 16) / 255));
+const byHeight = memo((d) => {
+  const of = climbs(d), l = solidOf(d).ramp.map(linear), all = [...of.values()], lo = Math.min(...all), wide = Math.max(1e-9, Math.max(...all) - lo);
+  return (i) => { const t = ((of.get(i) ?? lo) - lo) / wide * (l.length - 1), a = Math.min(l.length - 2, Math.floor(t)); return '#' + l[a].map((c, e) => Math.round(dim(c + (l[a + 1][e] - c) * (t - a)) * 255).toString(16).padStart(2, '0')).join(''); };
+}, 3);
+// the colours somebody can pick now, and what changes when they pick others
+export const inks = (d) => climbing(d) ? d.solid.ramp : d.palette || [d.tint];
+export const withInks = (d, l) => climbing(d) ? { solid: { ...d.solid, ramp: l } } : l.length > 1 ? { palette: l, ...(d.palette?.length === l.length ? {} : { parts: null, areas: null }) } : { palette: null, mix: null, parts: null, areas: null, colours: 0, tint: l[0] };
+export const colour = (d) => climbing(d) ? byHeight(d) : placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
 
 // the frame between and around the cells: until a colour is picked, one that stands out from the background of the drawing
 export const frameColour = (d, dark = false) => d.frame || (dark ? '#dce8ef' : '#24404d');
