@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voronoi editor 3D: raise your pattern and save an STL</title>
+<meta name="description" content="Give the cells of your Voronoi pattern a height, turn the shape, and save it as STL for 3D printing. Free, in your browser.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="../favicon.ico" sizes="32x32">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
+<script src="../app/theme.js?v=3"></script>
+<link rel="stylesheet" href="../app/style.css?v=7">
+<link rel="stylesheet" href="style.css?v=1">
+<script type="importmap">{"imports":{"three":"./three/three.module.min.js","./three/three.core.js":"./three/three.core.min.js"}}</script>
+</head>
+<body data-mode="side">
+<main>
+ <div class="bar">
+  <h1>Voronoi editor</h1>
+  <div class="seg" role="group" aria-label="2D or 3D"><a class="on2d" href="../">2D</a><span class="is" aria-current="page">3D</span></div>
+  <button class="b" id="look"></button>
+  <div class="seg views" role="group" aria-label="Look from"><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button><button data-view="start">Reset</button></div>
+ </div>
+ <div id="stage"><canvas id="view" role="img" aria-label="Your design in 3D. Drag to turn it"></canvas><p id="info"></p><div id="busy" role="status" hidden><i></i><span>Working it out</span></div></div>
+ <div id="note" role="status" hidden></div>
+</main>
+<aside aria-label="Controls">
+ <div id="panel"></div>
+ <div id="save"><button class="b go" id="stl">Save STL</button></div>
+</aside>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>

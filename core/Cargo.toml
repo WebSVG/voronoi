@@ -1,0 +1,26 @@
+[package]
+name = "voronoi-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Turns Voronoi designs into closed 3D shapes. The same code runs natively and as WebAssembly."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "dev"
+path = "src/bin/dev.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# the local server: optimised enough to be quick, with everything a debugger needs
+[profile.dev]
+opt-level = 1
+debug = true

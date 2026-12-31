@@ -1,0 +1,67 @@
+//! Bytes in, bytes out. Everything is little-endian.
+//!
+//! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, highest, seed, w, h,
+//! then the outline: how many rings, and for each ring how many points and x, y of each,
+//! then how many cells, and for each cell its number and its rings in the same way.
+//!
+//! Out: u32 kind, u32 count, u32 extra, u32 0, then
+//! - kind 1, shape: count triangles; f32 positions (9 each), f32 normals (9 each), u32 part (1 each)
+//! - kind 2, STL file: count bytes; extra is the number of open edges, 0 for a closed solid
+//! - kind 0, a problem: count bytes of text
+
+use crate::height::{build, Cell, Design, Highest, Look};
+
+struct In<'a> {
+    b: &'a [u8],
+}
+impl In<'_> {
+    fn num(&mut self) -> Result<f64, String> {
+        let (a, rest) = self.b.split_first_chunk::<8>().ok_or("The job is too short")?;
+        self.b = rest;
+        let v = f64::from_le_bytes(*a);
+        if v.is_finite() { Ok(v) } else { Err("The job holds something that is not a number".into()) }
+    }
+    fn count(&mut self) -> Result<usize, String> {
+        let v = self.num()?;
+        if v >= 0.0 && v <= (self.b.len() / 8) as f64 { Ok(v as usize) } else { Err("The job has a wrong length".into()) }
+    }
+    fn rings(&mut self) -> Result<Vec<Vec<[f64; 2]>>, String> {
+        (0..self.count()?).map(|_| (0..self.count()?).map(|_| Ok([self.num()?, self.num()?])).collect()).collect()
+    }
+}
+
+fn head(kind: u32, count: usize, extra: usize, room: usize) -> Vec<u8> {
+    let mut o = Vec::with_capacity(16 + room);
+    for v in [kind, count as u32, extra as u32, 0] {
+        o.extend(v.to_le_bytes());
+    }
+    o
+}
+fn work(job: &[u8]) -> Result<Vec<u8>, String> {
+    let mut i = In { b: job };
+    let what = i.num()?;
+    let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, _ => return Err("Unknown look".into()) };
+    let (floor, amount) = (i.num()?, i.num()?);
+    let highest = match i.num()? as i32 { 1 => Highest::Edge, 2 => Highest::Side, 3 => Highest::Chance, _ => Highest::Middle };
+    let (seed, w, h) = (i.num()? as u32, i.num()?, i.num()?);
+    let region = i.rings()?;
+    let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
+    let m = build(&Design { look, floor, amount, highest, seed, w, h, region, cells })?;
+    if what == 2.0 {
+        let (f, open) = (m.stl(), m.open_edges());
+        let mut o = head(2, f.len(), open, f.len());
+        o.extend(f);
+        return Ok(o);
+    }
+    let mut o = head(1, m.part.len(), 0, m.part.len() * 76);
+    m.pos.iter().chain(&m.nor).for_each(|v| o.extend(v.to_le_bytes()));
+    m.part.iter().for_each(|v| o.extend(v.to_le_bytes()));
+    Ok(o)
+}
+pub fn run(job: &[u8]) -> Vec<u8> {
+    work(job).unwrap_or_else(|e| {
+        let mut o = head(0, e.len(), 0, e.len());
+        o.extend(e.as_bytes());
+        o
+    })
+}
