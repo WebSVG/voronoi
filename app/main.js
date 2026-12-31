@@ -78,18 +78,13 @@ const closed = new Set(store.get('closed') || ['rare']);
 panel.innerHTML = SECTIONS.map((x, i) => `<section class="sec ${shade[i]}" id="sec-${x.id}" data-sec="${x.id}"><div class="hdw"><h2><button class="hd" data-t="${x.id}" id="hd-${x.id}" aria-expanded="${!closed.has(x.id)}" aria-controls="bd-${x.id}">${x.t}<span class="sum" id="sum-${x.id}"></span></button></h2></div><div class="bd" id="bd-${x.id}" ${closed.has(x.id) ? 'hidden' : ''}>${x.b}</div></section>`).join('');
 rail.innerHTML = SECTIONS.map((x, i) => `<button id="rail-${x.id}" data-j="${x.id}" data-sec="${x.id}" class="${shade[i]}" title="${x.t} (key ${i + 1})">${ico(x.i, 25, 22, x.fill)}${x.r || x.t}</button>`).join('');
 links.innerHTML = SECTIONS.map((x, i) => `<path id="link-${x.id}" class="${shade[i]}" data-sec="${x.id}"/>`).join('');
-// Two modes: controls at the side, or below the drawing with one section at a time. The shape of the window decides.
-// A click on the other mode wins and is remembered. A click on the mode that suits the window gives the choice back to it.
-let picked = store.get('controls'), tab = 'choose';
-const phone = matchMedia('(max-width:820px) and (max-aspect-ratio:5/4),(max-width:559px)'), low = matchMedia('(max-height:500px)'), small = () => Math.min(innerWidth, innerHeight) < 600;
+// The two places of the controls are worked out in theme.js, before the page is drawn
+const { phone, low, below: tabs, show: showMode, pick: pickMode } = globalThis.voronoiControls; let tab = 'choose';
+const small = () => Math.min(innerWidth, innerHeight) < 600;
 // a small screen starts with fewer cells, and an upright one with a square, which uses more of its work area
 const first = () => check(!small() ? {} : innerWidth < innerHeight ? { w: 150, h: 150, count: 25 } : { count: 30 });
-const suits = () => innerWidth < innerHeight * 1.25 ? 'under' : 'side'; // phones have a layout of their own
-const mode = () => low.matches ? 'side' : ['side', 'under'].includes(picked) ? picked : suits(), tabs = () => !phone.matches && mode() === 'under';
 const arrange = () => {
-  const below = tabs(), corner = $('corner'); document.body.dataset.mode = below ? 'under' : 'side';
-  all('button[data-mode]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.mode === mode()));
-  if (below !== !$('stage').contains(corner)) below ? $('look').after(corner) : $('stage').append(corner);
+  showMode(); const below = tabs();
   for (const x of SECTIONS) { const on = below || !closed.has(x.id); $('bd-' + x.id).hidden = !on; $('hd-' + x.id).setAttribute('aria-expanded', on); $('sec-' + x.id).classList.toggle('on', x.id === tab); }
   track();
 };
@@ -237,7 +232,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
   if (b.href) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); } // a plain link for search engines and for a new tab
   if (x.t) { const on = $('bd-' + x.t).hidden; open(x.t, on); if (on) reveal(x.t); track(); }
-  else if (x.mode) { picked = x.mode === suits() ? null : x.mode; store.set('controls', picked); arrange(); }
+  else if (x.mode) { pickMode(x.mode); arrange(); }
   else if (x.choose) library(x.choose);
   else if (x.j) jump(x.j);
   else if (x.i) { if (ideaList[x.i]) change('idea' + Date.now(), ideaList[x.i][1]); }

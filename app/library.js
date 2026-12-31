@@ -29,15 +29,15 @@ const KINDS = {
 };
 const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours', 'Only colours']];
 
-// ---- the section in the panel: four small pictures each, for patterns and ready designs others on each visit ----
+// ---- the section in the panel: four small pictures each, for patterns and the ready designs in 2D others on each visit ----
 const some = (l, n = 4) => { const c = [...l]; return Array.from({ length: n }, () => c.splice(Math.floor(Math.random() * c.length), 1)[0]); };
 export const section = Object.entries(KINDS).map(([k, [name, tease]]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`).join('');
 // square(id) draws a pattern in a plain square
-// ready: other small pictures for the ready designs, such as the ones in 3D
+// ready: the four small pictures for the ready designs in 3D, always the same
 export const teaser = async ($, square, ready) => {
   const put = (k, l) => { $('minis-' + k).innerHTML = l.map((x) => `<span>${x}</span>`).join(''); }, pats = some(['giraffe', 'turtle', 'crocodile', 'fish', 'honey', 'pebbles', 'glass', 'mud']);
   const draw = () => put('pattern', pats.map(square)); draw(); addEventListener('themepick', draw); // the frame has another colour in the dark
-  put('ready', ready ? some(ready) : some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
+  put('ready', ready || some(['A01', 'A02', 'A03', 'A04', 'P01', 'P05', 'H05', 'H06', 'H08', 'H11', 'H12']).map((r) => `<img src="${url(r + '.svg')}" alt="">`)); // read well when tiny
   put('shape', SIMPLE.map((x) => ico(x[2], 32, 28, 1)));
   try { const l = await shapes(); put('shape', ['A01', 'A05', 'A04', 'H06'].map((r) => outline(l.find((x) => x.ref === r)))); } catch (e) { console.error(e); } // the simple ones stay
 };

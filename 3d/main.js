@@ -122,7 +122,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
   if (x.look) set({ look: x.look }); else if (x.high) set({ high: x.high }); else if (x.tilt) set({ tilt: x.tilt }); else if (x.form) set({ form: x.form }); else if (x.across) set({ across: x.across === 'yes' }); else if (x.tone) set({ tone: x.tone }); else if (x.ramp) set({ ramp: RAMPS[x.ramp].solid.ramp });
   else if (x.choose) library(x.choose); else if (x.view) view?.look(x.view); else if (x.hand) { hand = x.hand; view?.hand(hand); sync(); } else if (x.zoom) view?.zoom(+x.zoom);
-  else if (x.open) { open(x.open, closed.has(x.open)); track(); } else if (x.j) jump(x.j); else if (x.mode) { write('controls', x.mode === suits() ? null : x.mode); arrange(); }
+  else if (x.open) { open(x.open, closed.has(x.open)); track(); } else if (x.j) jump(x.j); else if (x.mode) { pickMode(x.mode); arrange(); }
   else if (x.do === 'undo' || x.do === 'redo') step(x.do);
   else if (b.id === 'again') set({ seed: s.seed % 9999 + 1 }, 'again');
   else if (b.id === 'more') paintWith([...inks(d), inks(d).at(-1)], 'more'); else if (b.id === 'less') paintWith(inks(d).slice(0, -1), 'less');
@@ -140,11 +140,9 @@ const stl = async () => {
 };
 
 // ---- sections, shortcuts and the two places of the controls, as in ../app/main.js ----
-const closed = new Set(), panel = $('panel'), phone = matchMedia('(max-width:820px) and (max-aspect-ratio:5/4),(max-width:559px)'), low = matchMedia('(max-height:500px)'); let tab = 'choose';
-const suits = () => innerWidth < innerHeight * 1.25 ? 'under' : 'side', mode = () => { const p = parse(read('controls')); return low.matches ? 'side' : ['side', 'under'].includes(p) ? p : suits(); }, tabs = () => !phone.matches && mode() === 'under';
+const closed = new Set(), panel = $('panel'), { phone, low, below: tabs, show: showMode, pick: pickMode } = globalThis.voronoiControls; let tab = 'choose';
 const arrange = () => {
-  const below = tabs(), corner = $('corner'); document.body.dataset.mode = below ? 'under' : 'side'; all('button[data-mode]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.mode === mode()));
-  if (below !== !$('stage').contains(corner)) below ? $('look').after(corner) : $('stage').append(corner);
+  showMode(); const below = tabs();
   for (const id of IDS) { const on = below || !closed.has(id); $('bd-' + id).hidden = !on; $('sec-' + id).classList.toggle('on', id === tab); panel.querySelector(`[data-open=${id}]`).setAttribute('aria-expanded', on); }
   track();
 };
@@ -208,5 +206,5 @@ const library = makeLibrary({
 const flatSquare = (id) => { const p = skinOf(id), n = valid({ v: 2, w: 40, h: 40, look: 'both', skin: id, palette: p.col, mix: id, count: Math.min(30, Math.round(p.n / 4)), gap: p.gap * 7.5, rim: 0, round: p.round }), c = colour(n); return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${frameColour(n, dark())}"/>${work(n).cells.map((x) => `<path fill="${c(x.i)}" fill-rule="evenodd" d="${x.paths.map((q) => toPath(q)).join('')}"/>`).join('')}</svg>`; };
 
 arrange(); view?.plain(plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', () => { keep(); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); window.viewer = view;
-teaser($, flatSquare, READY.map((x) => `<img src="${pic(x.id)}" alt="">`));
+teaser($, flatSquare, ['soap', 'sound', 'lotus', 'cat'].map((id) => `<img src="${pic(id)}" alt="">`)); // chosen by the owner
 window.readyPicture = async (id, patch = {}, solid = {}, from) => { const n = await readyDesign(id); return (await shoot(n, { ...patch, solid: { ...n.solid, ...solid } }, from || ready(id).look, 'shape')).match(/src="([^"]+)/)[1]; }; // for the scripts that take pictures
