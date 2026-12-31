@@ -221,7 +221,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => load(first()), guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => { load({ ...first(), unit: d.unit }); say('Outline and all settings are back to the start. Undo brings your design back.'); }, guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;

@@ -46,7 +46,8 @@ input[type=color]{width:44px;height:36px;padding:3px;border:1px solid var(--line
 .lib{display:block;width:100%;padding:8px;border:1.5px solid var(--go);border-radius:8px;background:var(--card);text-align:left}.lib[aria-pressed=true]{box-shadow:0 0 0 1.5px var(--go)}.lib:hover{background:hsl(var(--h) var(--s) var(--l92))}
 .minis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.minis span{height:46px;padding:3px;border-radius:5px;background:var(--paper)}.minis img,.libpic img{display:block;width:100%;height:100%;object-fit:contain}
 .libname{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-weight:600;color:var(--deep)}.libname span{font-weight:400;color:var(--soft)}
-.t.imp{border-style:dashed;flex-direction:row;justify-content:center;gap:8px;width:100%;min-height:36px;padding:4px}
+.ends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.t.imp{border-style:dashed;flex-direction:row;justify-content:center;gap:8px;width:100%;min-height:36px;padding:4px}.t.all{border-style:solid}
 #library{width:min(1180px,calc(100vw - 32px));height:calc(100dvh - 32px);max-width:none;max-height:none;padding:0;border:0;border-radius:10px;background:var(--card);color:var(--ink);overflow:hidden}#library[open]{display:flex;flex-direction:column}#library::backdrop{background:#0F1B21B3}
 .libtop{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--line)}.libtop h2{font-size:18px}.libtop nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-right:auto}.libtop nav .b{flex:none}
 .libwall{flex:1 1 0;min-height:0;overflow-y:auto;padding:0 16px 24px}.libwall h3{font-size:16px;padding:18px 0 10px}
@@ -150,7 +151,7 @@ body[data-mode=under] .hdw{height:6px;overflow:hidden}body[data-mode=under] .hdw
 body[data-mode=under] .bd{display:block;columns:260px 3;column-gap:32px;padding-top:12px}
 body[data-mode=under] .bd>*{break-inside:avoid;margin-bottom:6px}body[data-mode=under] .bd h3{break-after:avoid;margin-top:0;padding-bottom:2px}
 body[data-mode=under] #bd-next{columns:auto}
-body[data-mode=under] #bd-outline:not([hidden]){display:grid;columns:auto;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.45fr);gap:8px 12px}body[data-mode=under] #bd-outline>*{margin:0}body[data-mode=under] #bd-outline .t{justify-content:center}body[data-mode=under] #partsbox{grid-column:1/-1}body[data-mode=under] .t.imp{flex-direction:column}
+body[data-mode=under] #bd-outline:not([hidden]){display:grid;columns:auto;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.45fr);gap:8px 12px}body[data-mode=under] #bd-outline>*{margin:0}body[data-mode=under] #bd-outline .t{justify-content:center}body[data-mode=under] #partsbox{grid-column:1/-1}body[data-mode=under] .ends{grid-template-columns:minmax(0,1fr)}
 body[data-mode=under] .ideas{grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}body[data-mode=under] .ideas button{min-height:130px}body[data-mode=under] .ideas svg{height:90px}
 @media(max-width:1060px){body[data-mode=under] #star .out{display:none}body[data-mode=under] #corner{gap:12px}body[data-mode=under] .bar{gap:6px;padding-inline:10px}}
 @media(max-width:930px){body[data-mode=under] #star span:not(.sr){display:none}}
