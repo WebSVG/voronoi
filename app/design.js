@@ -8,7 +8,8 @@ export const WHITE = '#ffffff';
 // v: 2 since pieces are shown without a frame; before, a frame colour turned pieces into both
 // skin: the pattern that places the cells; palette: 2 to 8 colours; mix: the pattern that spreads them over the cells
 // parts: for an outline of several parts, the number of the colour in the palette for each of its rings, such as the wings of the butterfly
-export const FIRST = { v: 2, w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, follow: false, even: 1, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, tool: 0, look: 'pieces', colours: 0, tint: '#d3cfdd', frame: null, skin: null, palette: null, mix: null, parts: null, seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, lib: null, pts: null };
+// areas: the same without rings, as fractions of the size: [colour, centre x, y, half width, half height] is an ellipse, [colour, x, y, x, y, x, y, ...] a polygon; the last one that holds a cell counts
+export const FIRST = { v: 2, w: 200, h: 120, unit: 'mm', lock: false, shape: 'rect', custom: null, count: 60, follow: false, even: 1, density: 'even', contrast: 80, picture: null, gap: 3, rim: 4, round: 60, tool: 0, look: 'pieces', colours: 0, tint: '#d3cfdd', frame: null, skin: null, palette: null, mix: null, parts: null, areas: null, seed: 4, relax: 0, centres: true, borders: false, fx: false, disp: 6, turb: 30, edited: false, lib: null, pts: null };
 const PLACING = ['shape', 'custom', 'count', 'follow', 'skin', 'even', 'density', 'contrast', 'picture', 'seed', 'relax'];
 
 // remember the last results, because most changes touch only one step
@@ -25,7 +26,7 @@ export const place = (d, keep = []) => {
 export const edit = (d, patch) => {
   const n = { ...d, ...patch };
   if (patch.skin) n.follow = false; else if (patch.follow || patch.density) n.skin = null; // only one of them places the cells
-  if (('shape' in patch && patch.shape !== d.shape) || ('custom' in patch && patch.custom !== d.custom)) n.parts = patch.parts || null; // they belong to one outline
+  if (('shape' in patch && patch.shape !== d.shape) || ('custom' in patch && patch.custom !== d.custom)) { n.parts = patch.parts || null; n.areas = patch.areas || null; } // they belong to one outline
   if (!patch.pts && n.skin && !n.edited && ('w' in patch || 'h' in patch)) return place(n); // a pattern keeps its shapes in another size
   if (!patch.pts && !PLACING.some((k) => k in patch)) return n;
   if (!('seed' in patch) && (('shape' in patch && patch.shape !== d.shape) || ('custom' in patch && patch.custom !== d.custom))) n.seed = d.seed % 9999 + 1; // another outline gets new cells, not the old ones cut again
@@ -44,20 +45,24 @@ const hex = (h, s, l) => '#' + [0, 8, 4].map((n) => { const k = (n + h / 30) % 1
 // a palette spread over the cells by a pattern or by chance, one colour for all, or a new random set for each number above 0
 const tones = memo((mix, r, w, h, count) => toneOf({ mix, region: r, w, h, count }), 3);
 const palette = (d) => { const t = tones(d.mix, region(d), d.w, d.h, d.count), n = d.palette.length; return (i) => { const p = d.pts[i], r = random(d.colours * 1009 + i * 17 + 5)(); return d.palette[Math.max(0, Math.min(n - 1, Math.floor(t(p[0] * d.w, p[1] * d.h, r) * n)))]; }; };
-// each cell gets the colour of the part of the outline that holds its largest piece
+// each cell gets the colour of the part of the outline, or of the area, that holds its largest piece
+const holds = ([, a, b, c, e, ...more], [x, y]) => more.length ? inside([x, y], [[[a, b], [c, e], ...more.flatMap((v, i) => i % 2 ? [] : [[v, more[i + 1]]])]]) : ((x - a) / c) ** 2 + ((y - b) / e) ** 2 < 1;
 const byPart = memo((d) => {
   const rings = region(d), size = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)), of = new Map();
-  for (const c of work(d).cells) { const big = c.paths.map((p) => toPoints(p)).reduce((a, b) => size(b) > size(a) ? b : a), hits = rings.map((q) => big.filter((p) => inside(p, [q])).length); of.set(c.i, d.palette[d.parts[hits.indexOf(Math.max(...hits))]]); }
+  for (const c of work(d).cells) { const big = c.paths.map((p) => toPoints(p)).reduce((a, b) => size(b) > size(a) ? b : a);
+    if (d.areas) { const m = [0, 1].map((k) => big.reduce((s, p) => s + p[k], 0) / big.length / (k ? d.h : d.w)), a = d.areas.findLast((a) => holds(a, m)); of.set(c.i, d.palette[a ? a[0] : 0]); continue; }
+    const hits = rings.map((q) => big.filter((p) => inside(p, [q])).length); of.set(c.i, d.palette[d.parts[hits.indexOf(Math.max(...hits))]]); }
   return (i) => of.get(i) || d.palette[0];
 }, 3);
-export const colour = (d) => d.palette && d.parts ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
+export const placed = (d) => !!d.palette && !!(d.parts || d.areas); // each colour has its place
+export const colour = (d) => placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
 
 // the frame between and around the cells: until a colour is picked, one that stands out from the background of the drawing
 export const frameColour = (d, dark = false) => d.frame || (dark ? '#dce8ef' : '#24404d');
 
 // what choosing a pattern changes. take: 'both', 'cells' (keep the colours) or 'colours' (keep the cells)
 export const wear = (d, id, take = 'both') => {
-  const p = skinOf(id), s = Math.sqrt(regionArea(region(d)) / p.n), r1 = (v) => Math.round(v * 10) / 10, col = { palette: p.col, mix: id, parts: null, colours: 0 };
+  const p = skinOf(id), s = Math.sqrt(regionArea(region(d)) / p.n), r1 = (v) => Math.round(v * 10) / 10, col = { palette: p.col, mix: id, parts: null, areas: null, colours: 0 };
   return take === 'colours' ? col : { skin: id, centres: false, count: p.n, gap: Math.max(0.2, r1(p.gap * s)), rim: r1(p.rim * s), round: p.round, ...(take === 'both' ? col : {}) };
 };
 
@@ -78,6 +83,7 @@ export const check = (raw) => {
   if (raw.v !== 2 && d.look === 'pieces' && d.frame) d.frame === WHITE ? d.frame = null : d.look = 'both';
   const c = raw.custom; if (c && Array.isArray(c.rings) && c.rings.length && c.rings.every((r) => Array.isArray(r) && r.length > 2 && r.every(point))) d.custom = { name: String(c.name || 'Outline').slice(0, 80), rings: c.rings };
   if (d.palette && d.custom && Array.isArray(raw.parts) && raw.parts.length === d.custom.rings.length && raw.parts.every((k) => Number.isInteger(k) && k >= 0 && k < d.palette.length)) d.parts = raw.parts;
+  if (d.palette && Array.isArray(raw.areas) && raw.areas.length && raw.areas.length <= 24 && raw.areas.every((a) => Array.isArray(a) && a.length > 4 && a.length < 42 && a.length % 2 && a.every(Number.isFinite) && Number.isInteger(a[0]) && a[0] >= 0 && a[0] < d.palette.length)) d.areas = raw.areas;
   const p = raw.picture; if (p && p.w > 0 && p.h > 0 && p.w * p.h <= 65536 && Array.isArray(p.data) && p.data.length === p.w * p.h && p.data.every(Number.isFinite)) d.picture = { w: p.w, h: p.h, data: p.data };
   if (d.shape === 'custom' && !d.custom) d.shape = 'rect';
   if (d.density === 'picture' && !d.picture) d.density = 'even';
@@ -108,7 +114,7 @@ export const toLink = (d) => { // null when the design is too large for a link
 const unpack = (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
 // a design of the library, with the settings that a link adds
 // links from before a design had colours of its own keep the ones they were made with
-export const fromLibrary = (raw, ref, set = {}) => check({ ...raw, ...('tint' in set ? { palette: null, mix: null, parts: null } : {}), centres: false, ...set, shape: 'custom', custom: raw.custom, pts: raw.pts, follow: raw.follow, lib: ref });
+export const fromLibrary = (raw, ref, set = {}) => check({ ...raw, ...('tint' in set ? { palette: null, mix: null, parts: null, areas: null } : {}), centres: false, ...set, shape: 'custom', custom: raw.custom, pts: raw.pts, follow: raw.follow, lib: ref });
 // a link to a library design only names it: { ref, set }. The design itself has to be loaded first.
 export const libraryLink = (t) => { try { const set = unpack(t); return REF.test(set.lib) ? { ref: set.lib, set } : null; } catch { return null; } };
 export const fromLink = (t) => { try { return check({ look: 'frame', even: 6, ...unpack(t) }); } // older links left out what was the first setting then

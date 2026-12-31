@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toSvg } from '../index.js';
-import { check, edit, wear, work, colour, frameColour, toLink, fromLink, fromLibrary, libraryLink, toFile, fromFile } from '../../app/design.js';
+import { LIST } from '../../app/library/list.js';
+import { check, edit, wear, work, colour, placed, frameColour, toLink, fromLink, fromLibrary, libraryLink, toFile, fromFile } from '../../app/design.js';
 
 const raw = JSON.parse(readFileSync(new URL('../../app/library/A01.json', import.meta.url))), butterfly = () => fromLibrary(raw, 'A01', { unit: 'mm' });
 const UP = '#f08a3c', LOW = '#ffc83d';
@@ -28,4 +29,19 @@ test('links and files from before keep one colour, and wrong parts are left out'
   const green = fromLibrary(raw, 'A01', { tint: '#00ff00', palette: null, mix: null }); assert.deepEqual(wings(green), [['#00ff00'], ['#00ff00']]);
   for (const parts of [[0, 1], [0, 0, 1, 1, 0, 0, 2], [0, 0, 1, 1, 0, 0, -1], 'x']) assert.equal(check({ ...raw, parts }).parts, null);
   assert.equal(check({ ...raw, palette: null }).parts, null);
+});
+test('the coloured designs use every colour, on both sides alike, also in links and after a change', () => {
+  let n = 0;
+  for (const { ref } of LIST) {
+    const raw = JSON.parse(readFileSync(new URL('../../app/library/' + ref + '.json', import.meta.url))), d = fromLibrary(raw, ref); if (!d.areas) continue; n++;
+    const seen = (d) => { const c = colour(d), m = {}; for (const { i } of work(d).cells) m[c(i)] = (m[c(i)] || 0) + 1; return m; }, first = seen(d);
+    assert.deepEqual(Object.keys(first).sort(), [...d.palette].sort(), ref);
+    const l = libraryLink(toLink(d)); assert.deepEqual(seen(fromLibrary(raw, l.ref, l.set)), first, ref); assert.deepEqual(seen(fromFile(toFile(d))), first, ref);
+    assert.deepEqual(Object.keys(seen(edit(d, { w: d.w / 2, h: d.h / 2, gap: d.gap / 2, rim: d.rim / 2 }))).length, d.palette.length, ref);
+    const t = toLink(edit(d, { count: 100 })), own = t ? fromLink(t) : edit(d, { count: 100 }); assert.deepEqual(own.areas, d.areas, ref); assert.ok(Object.keys(seen(own)).length > 1, ref);
+    assert.deepEqual(Object.keys(seen(fromLibrary(raw, ref, { tint: '#123456' }))), ['#123456'], ref); // links from before
+    assert.equal(edit(d, { shape: 'leaf' }).areas, null); assert.equal(placed(edit(d, wear(d, 'honey'))), false);
+  }
+  assert.equal(n, 10);
+  for (const areas of [[], [[9, 0, 0, 1, 1]], [[0, 1, 2]], [[0, 0, 0, 1, 1, 1]], [[0, 0, 0, null, 1]], 'x']) assert.equal(check({ palette: ['#000000', '#ffffff'], areas }).areas, null);
 });
