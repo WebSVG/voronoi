@@ -16,7 +16,7 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(html|js|css|json|svg)",
+        "source": "**/*.@(html|js|css|json|svg|wasm)",
         "headers": [
           {
             "key": "Cache-Control",
