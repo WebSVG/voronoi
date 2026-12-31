@@ -39,7 +39,7 @@ test('designs that follow the outline survive links and files, also imported one
 
 test('every design of the library opens, has a picture, and fits in a link', () => {
   assert.ok(LIST.length >= 20); assert.equal(new Set(LIST.map((x) => x.ref)).size, LIST.length);
-  assert.equal(readdirSync(new URL('../../app/library/', import.meta.url)).length, 2 * LIST.length + 1);
+  assert.equal(readdirSync(new URL('../../app/library/', import.meta.url)).length, 2 * LIST.length + 2);
   for (const { ref, title, use, story } of LIST) {
     assert.ok(title && use && story); assert.match(readFileSync(new URL(`../../app/library/${ref}.svg`, import.meta.url), 'utf8'), /^<svg[^]*<\/svg>\n$/);
     const d = fromLibrary(lib(ref), ref); assert.equal(d.lib, ref); assert.ok(work(d).cells.length > 5, ref);

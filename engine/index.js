@@ -7,3 +7,4 @@ export * from './pattern.js';
 export * from './export.js';
 export * from './svg-import.js';
 export * from './follow.js';
+export * from './skins.js';

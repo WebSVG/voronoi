@@ -1,7 +1,7 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, known, titled, read } from './library.js';
-import { inside, regionArea, toPath, ringPath, toSvg, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, WHITE } from './design.js';
+import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, WHITE } from './design.js';
 import { SECTIONS, HINTS, nextShape, show, ico } from './sections.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
@@ -29,11 +29,14 @@ const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearT
 
 // ---- drawing ----
 let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null, spot = null; // spot: what a click would change: a place with Add, otherwise the number of a cell
+const dark = () => document.documentElement.dataset.theme === 'dark', frameNow = (n) => frameColour(n, dark());
+// only what will be in the file; everything else stays empty, so the background shows
 const paint = (n, stroke) => {
   const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
-  const sheet = (fill) => `<path d="${edge}" fill-rule="evenodd" fill="${fill}" style="stroke:var(--sheet-line)" stroke-width="${stroke / 2}"/>`;
-  if (n.look === 'lines') return `${sheet(WHITE)}<path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
-  const c = colour(n); return `${sheet(frameColour(n))}${out.cells.map((p) => `<path fill="${c(p.i)}" fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
+  if (n.look === 'lines') return `<path d="${edge}" fill-rule="evenodd" fill="${WHITE}"/><path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
+  if (n.look === 'frame') return `<path fill="${frameNow(n)}" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`;
+  const c = colour(n), line = n.look === 'pieces' ? ` style="stroke:var(--sheet-line)" stroke-width="${stroke / 3}"` : ''; // a thin edge, so that pale pieces can be seen
+  return `${n.look === 'both' ? `<path fill="${frameNow(n)}" fill-rule="evenodd" d="${edge}"/>` : ''}${out.cells.map((p) => `<path fill="${c(p.i)}"${line} fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
 };
 const borders = (n) => work({ ...n, look: 'lines' }).lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
 const view = () => {
@@ -56,7 +59,7 @@ const preview = () => {
 // a cell centre in pixels: smaller on a small screen and where the cells are small
 const dotSize = (n, k) => Math.min(small() ? 5.5 : 8, Math.max(3, 0.16 * Math.sqrt(regionArea(region(n)) / n.pts.length) / k));
 const draw = () => {
-  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag && !drag.tap ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = n.pts.map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
+  V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag && !drag.tap ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = (n.skin ? n.pts.filter((p) => inside([p[0] * d.w, p[1] * d.h], region(n))) : n.pts).map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
   <g${d.fx ? ' filter="url(#fx)"' : ''}>${paint(n, 1.4 * k)}</g>
@@ -115,9 +118,9 @@ const toolNote = () => {
   if (d.look === 'lines') return 'Lines have no bars or corners.';
   if (!d.tool) return 'Tool diameter is for milling: no corner gets tighter than the tool. 0 means no tool.';
   const few = work(d).tooSmall, size = `${show(d.tool, d.unit)} ${d.unit}`;
-  return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look === 'pieces' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
+  return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look !== 'frame' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
 };
-const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. The colour of its openings is only for the screen.' : frameColour(d) === WHITE ? 'The file has only the pieces. A white frame is not saved.' : 'The SVG also gets the frame colour, as one shape below the pieces.';
+const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. Its openings are empty.' : d.look === 'pieces' ? 'The file has only the pieces, with their colours.' : 'The SVG has the pieces, and the frame as one shape below them.';
 // a tool locks the lower part of roundness; the design keeps the wish, so it comes back with a smaller tool
 const lock = () => d.tool && d.look !== 'lines' ? work(d).roundFrom : 0, roundness = () => Math.max(d.round, lock());
 const sync = () => {
@@ -130,10 +133,15 @@ const sync = () => {
   const ours = d.shape === 'custom' && titled(d.custom.name); document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !ours); document.querySelector('[data-do=library]').setAttribute('aria-pressed', ours);
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.follow || d.density === 'even'); grey('densitybox', d.follow); grey('evenbox', d.follow); grey('relaxbox', d.follow); grey('fxbox', !d.fx); grey('colbox', d.look === 'lines'); $('colnote').textContent = colourNote(); $('tint').value = d.tint; $('frame').value = frameColour(d); document.querySelector('[data-do=white]').setAttribute('aria-pressed', frameColour(d) === WHITE); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
+};
+// one field for each colour; they stay in place while a colour is being picked
+const swatches = () => {
+  const l = d.palette || [d.tint], box = $('swatches'); if (box.childElementCount !== l.length) box.innerHTML = l.map((_, i) => `<input type="color" id="cell-colour-${i}" data-c="${i}" aria-label="Cells colour ${i + 1}" title="Pick a colour of the cells">`).join('');
+  l.forEach((c, i) => { box.children[i].value = c; }); document.querySelector('[data-do=less]').disabled = !d.palette; document.querySelector('[data-do=more]').disabled = l.length > 7;
 };
 let thumbFor = null;
 const thumb = () => {
@@ -147,7 +155,7 @@ const ideasSoon = () => { if (ideaFor === d) return; clearTimeout(ideaT); ideaT 
 const ideas = () => {
   if (ideaFor === d) return; ideaFor = d; const run = ++ideaRun, from = d, box = document.querySelector('.ideas');
   const around = ['even', 'centre', 'left', 'edge', 'top'];
-  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], d.follow ? ['Free cells', { follow: false }] : d.shape === 'custom' ? ['Follow outline', { follow: true }] : ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
+  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], d.skin ? ['Other pattern', wear(d, SKINS[(SKINS.findIndex((x) => x.id === d.skin) + 1) % SKINS.length].id)] : d.follow ? ['Free cells', { follow: false }] : d.shape === 'custom' ? ['Follow outline', { follow: true }] : ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
   if (box.childElementCount !== 6) box.innerHTML = ideaList.map((_, i) => `<button data-i="${i}"></button>`).join('');
   const one = (i) => { if (run !== ideaRun || i > 5) return; const [t, p] = ideaList[i], n = edit(from, p); ideaList[i][2] = n; box.children[i].innerHTML = `<svg viewBox="0 0 ${n.w} ${n.h}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 90)}</svg>${t}`; setTimeout(one, 0, i + 1); };
   one(0);
@@ -198,10 +206,11 @@ addEventListener('drop', (e) => { e.preventDefault(); deep = 0; $('drop').hidden
   if (files.length === 1) openAny(files[0]); else say(files.length ? 'Drop one file at a time.' : 'The browser passed on no file. Choose it with a button instead, such as Import under Outline.');
 });
 
+const lighter = (c) => '#' + [1, 3, 5].map((i) => { const v = parseInt(c.slice(i, i + 2), 16); return Math.round(v + (255 - v) * 0.35).toString(16).padStart(2, '0'); }).join('');
 // a host page may bring its own way to save a file
 const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
 const fileName = (ext) => `voronoi-${show(d.w, d.unit)}x${show(d.h, d.unit)}${d.unit}.${ext}`;
-const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), frame: d.look === 'pieces' && d.frame === WHITE ? null : d.frame, ...extra });
+const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), frame: d.look === 'both' ? frameNow(d) : d.look === 'frame' ? d.frame : null, ...extra });
 const savePicture = async () => {
   const pad = d.disp + 2, text = svgText({ effects: { disp: d.disp, turb: d.turb / 1000 }, pad }), im = new Image(), url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
@@ -213,7 +222,8 @@ const savePicture = async () => {
 // ---- buttons, fields and keys ----
 const DO = {
   undo: () => step(past, future), redo: () => step(future, past), fit: () => { zoom = null; draw(); },
-  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0 }), white: () => change('white', { frame: WHITE }), fxoff: () => change('fx', { fx: false }),
+  shuffle: () => change('seed' + d.seed, { seed: d.seed % 9999 + 1 }), colours: () => change('col' + d.colours, { colours: d.colours + 1 }), one: () => change('one', { colours: 0, tint: d.palette ? d.palette[0] : d.tint, palette: null, mix: null }), auto: () => change('auto', { frame: null }), free: () => change('free', { skin: null }),
+  more: () => { const l = d.palette || [d.tint]; change('more' + l.length, { palette: [...l, lighter(l[l.length - 1])], colours: d.palette ? d.colours : 0 }); }, less: () => { const l = d.palette.slice(0, -1); change('less' + l.length, l.length > 1 ? { palette: l } : { palette: null, mix: null, tint: l[0], colours: 0 }); }, fxoff: () => change('fx', { fx: false }),
   svg: () => d.fx ? savePicture() : save(fileName('svg'), new Blob([svgText()], { type: 'image/svg+xml' })),
   dxf: () => save(fileName('dxf'), new Blob([toDxf(work(d), { h: d.h, look: d.look })], { type: 'application/dxf' })),
   link: async () => {
@@ -221,7 +231,7 @@ const DO = {
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#d=' + t); say('Link copied. It opens this exact pattern.'); } catch { say('The browser did not allow copying.'); }
   },
   import: () => pick('.svg,image/svg+xml', openSvg), picture: () => pick('image/*', openPicture), openDesign: () => pick('.json,application/json', openDesign),
-  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => { load({ ...first(), unit: d.unit }); say('Outline and all settings are back to the start. Undo brings your design back.'); }, guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); sync(); say(`${THEME[theme.get()]}.`); }
+  saveDesign: () => save(fileName('json'), new Blob([toFile(d)], { type: 'application/json' })), reset: () => { load({ ...first(), unit: d.unit }); say('Outline and all settings are back to the start. Undo brings your design back.'); }, guide: () => guide(), library: () => library(), look: () => { theme.set(theme.next()); draw(); say(`${THEME[theme.get()]}.`); }
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a[data-do]'); if (!b) return; const x = b.dataset;
@@ -241,7 +251,7 @@ const sized = (k, v) => { // width and height may be tied together
 };
 document.addEventListener('input', (e) => {
   const { k, n, check: c } = e.target.dataset;
-  if (e.target.id === 'tint') change('tint', { tint: e.target.value, colours: 0 });
+  const col = e.target.dataset.c; if (col) change('cell' + col, d.palette ? { palette: d.palette.map((v, i) => i === +col ? e.target.value : v) } : { tint: e.target.value, colours: 0 });
   if (e.target.id === 'frame') change('frame', { frame: e.target.value });
   if (c) change(c, { [c]: e.target.checked });
   if (k) change(k, { [k]: +e.target.value });
@@ -264,16 +274,24 @@ const stageSize = new ResizeObserver(() => { if (d) draw(); }); stageSize.observ
 
 const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !$('bd-' + id).hidden, panel, tabs });
 
-const library = makeLibrary(async (ref) => { try { load(fromLibrary(await read(ref), ref, { unit: d.unit }), 'This design could not be read.'); } catch (e) { console.error(e); say('This design could not be loaded. Check your connection and try again.'); } });
+const lost = (e) => { console.error(e); say('This design could not be loaded. Check your connection and try again.'); };
+const library = makeLibrary({
+  design: async (ref) => { try { load(fromLibrary(await read(ref), ref, { unit: d.unit }), 'This design could not be read.'); } catch (e) { lost(e); } },
+  shape: async (ref, title) => { // as large as the outline before it; bars change only when they don't suit the new cells
+    try { const r = check(await read(ref)), k = Math.max(d.w, d.h) / Math.max(r.w, r.h), w = Math.max(LIM.w[0], r.w * k), h = Math.max(LIM.h[0], r.h * k); zoom = null; change('shape' + Date.now(), { shape: 'custom', custom: { name: title, rings: r.custom.rings }, lock: true, w, h, ...fitBars(r.custom, w, h) }); } catch (e) { lost(e); }
+  },
+  pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say('The colours show when you make Pieces or Both.'); },
+  draw: (id, take) => { const n = edit(d, wear(d, id, take)); return `<svg viewBox="${-n.w / 60} ${-n.h / 60} ${n.w * 31 / 30} ${n.h * 31 / 30}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 130)}</svg>`; }
+});
 
 // ---- mouse and touch on the drawing ----
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
 // Without this the browser selects the size text, then drags that selection and cancels ours.
 svg.addEventListener('mousedown', (e) => e.preventDefault()); svg.addEventListener('dragstart', (e) => e.preventDefault());
 const pick1 = (p) => !inside(p, region(d)) ? null : tool === 'add' ? p : tool === 'remove' && d.pts.length <= LIM.count[0] ? null : nearest(p); // what a click at p would change
-const act = (p) => {
-  if (tool === 'add' && d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: pts.length, edited: true }); }
-  if (tool === 'remove' && d.pts.length > LIM.count[0]) { const i = nearest(p), pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: pts.length, edited: true }); }
+const act = (p) => { // with a pattern, some centres lie outside of the outline and are not in the count
+  if (tool === 'add' && d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: d.count + 1, edited: true }); }
+  if (tool === 'remove' && d.pts.length > LIM.count[0]) { const i = nearest(p), pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: Math.max(LIM.count[0], d.count - 1), edited: true }); }
 };
 // Fingers: one moves a cell, or shows what Add and Remove would change and does it when it lifts. A second finger takes that back and zooms.
 const fingers = new Map();
@@ -336,7 +354,7 @@ const openLibraryLink = async () => { const l = location.hash.startsWith('#d=') 
 addEventListener('hashchange', async () => { if (await openLibraryLink()) return; const n = linked(); if (n) load(n); });
 if (globalThis.voronoiNoLinks) document.querySelector('[data-do=link]').hidden = true; // a host page whose address cannot hold a design
 const saved = store.get('design');
-addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => sync());
+addEventListener('resize', arrange); arrange(); addEventListener('themepick', () => draw());
 const atStart = location.hash.startsWith('#d=') && libraryLink(location.hash.slice(3));
 d = (!atStart && linked()) || (saved && check(saved)) || first();
 draw(); if (atStart) openLibraryLink();

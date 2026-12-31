@@ -10,7 +10,7 @@ export const regionOf = (d) => d.shape === 'custom' && d.custom ? mapRings(d.cus
  * Work out a design. pts are in a 0..1 box; w, h, gap, rim and tool in mm; round 0..100;
  * tool: diameter of a milling tool, no curve gets tighter than that; cells it does not fit in are left out and counted.
  * A tool rounds the cells by itself, so roundness then starts at `roundFrom`: the value that rounds the middle cell about as much.
- * look: 'frame' (one part with openings), 'pieces' (loose cells) or 'lines' (one cut between cells).
+ * look: 'frame' (one part with openings), 'pieces' (loose cells), 'both' (cut like pieces) or 'lines' (one cut between cells).
  * Returns the outline rings, cells as [{ i, paths }] and lines as [[a, b]].
  */
 export const pattern = (d, region = regionOf(d), inner = null) => {
