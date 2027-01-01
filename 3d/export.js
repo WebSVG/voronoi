@@ -8,7 +8,7 @@ export const FORMATS = {
   own: { t: 'Design', kind: 'Custom format', use: 'To go on here', rows: [['y', 'The recipe, nothing is lost'], ['y', 'In the file'], ['n', 'CAD cannot open it'], ['y', 'Kept'], ['y', 'Kept, all of them']], open: 'Only this editor' }
 };
 const STEPS = [0.5, 0.2, 0.1, 0.05, 0.02, 0.01], MARK = { y: ['✓', 'Kept'], h: ['≈', 'Partly kept'], n: ['✕', 'Lost'] };
-const ERROR = 'For 3MF and STL: no place of the surface is further off than this. A printed line is about 0.4 mm wide.', NEW = '<b>STEP is new.</b> Check one size in your CAD program before you use the file.';
+const ERROR = 'For 3MF and STL: no place of the surface is further off than this. A printed line is about 0.4 mm wide.';
 const mark = (m) => `<i class="mk mk-${m}" role="img" aria-label="${MARK[m][1]}">${MARK[m][0]}</i>`, size = (b) => b < 1e4 ? `${(b / 1e3).toFixed(1)} kB` : b < 9.95e5 ? `${Math.round(b / 1e3)} kB` : `${(b / 1e6).toFixed(1)} MB`, big = (n) => Math.round(n).toLocaleString('en'), keys = Object.keys(FORMATS);
 export const tiles = `<div class="xtiles">${keys.map((k) => `<button class="t" data-xopen="${k}"><span class="xpic" id="xs-${k}"></span><b>${FORMATS[k].t}</b><small>${FORMATS[k].kind}</small><small id="xn-${k}"></small></button>`).join('')}</div><button class="b go" data-xopen="all">Compare and save</button>`;
 
@@ -26,7 +26,7 @@ export const makeExport = (use) => {
   const picture = (x, k, close) => x.pics[[k, close]] ||= use.snap(x.facts.mesh, { grey: k === 'stl' || k === 'step', flat: FORMATS[k].flat, lines: k === 'step' && !x.step ? '' : FORMATS[k].lines }, close ? 'near' : 'start');
   const fill = async (section) => {
     const me = ++run, d = use.design(); if (!section) for (const k of keys) { const e = $('#xf-' + k); if (e) e.textContent = '…'; }
-    const x = await make(d, STEPS[at]); if (me !== run) return; known = x; if (!section && $('#xstep')) { $('#xstep').innerHTML = x.no || NEW; $('#xhint').textContent = x.facts.rough ? 'This mix has no formula, so 3MF and STL have the triangles that you see on the screen. The largest error does nothing here.' : ERROR; $('.xerr').classList.toggle('off', !!x.facts.rough); $('#xe').disabled = !!x.facts.rough; }
+    const x = await make(d, STEPS[at]); if (me !== run) return; known = x; if (!section && $('#xstep')) { $('#xstep').textContent = x.no || ''; $('#xstep').hidden = !x.no; $('#xhint').textContent = x.facts.rough ? 'This mix has no formula, so 3MF and STL have the triangles that you see on the screen. The largest error does nothing here.' : ERROR; $('.xerr').classList.toggle('off', !!x.facts.rough); $('#xe').disabled = !!x.facts.rough; }
     for (const k of keys) {
       const no = k === 'step' && x.no, l = no ? [] : words(k), src = `<img src="${picture(x, k, section || near)}" alt="">`;
       if (section) { byId('xs-' + k).innerHTML = src; byId('xn-' + k).innerHTML = no ? 'Not for this mix' : l.slice(0, 2).join('<br>'); }
@@ -43,7 +43,7 @@ export const makeExport = (use) => {
       ${ROWS.map((t, i) => `<div role="row"><h3 role="rowheader">${t}</h3>${keys.map((k) => `<div role="cell">${mark(FORMATS[k].rows[i][0])}<span>${FORMATS[k].rows[i][1]}</span></div>`).join('')}</div>`).join('')}
       ${[['Good for', (k) => `<span>${FORMATS[k].use}</span>`], ['Opens in', (k) => `<span>${FORMATS[k].open}</span>`]].map(([t, f]) => `<div role="row"><h3 role="rowheader">${t}</h3>${keys.map((k) => `<div role="cell">${f(k)}</div>`).join('')}</div>`).join('')}
       <div role="row" class="xsave"><span role="rowheader" class="sr">Save</span>${keys.map((k) => `<div role="cell"><button class="b go" data-xsave="${k}" aria-label="Save ${FORMATS[k].t}${k === 'own' ? ', custom format' : ''}" disabled>Save</button></div>`).join('')}</div></div>
-      <p class="libsay" id="xsay" role="status"></p><p class="hint" id="xstep">${NEW}</p><p class="hint"><b>Design</b> is a custom file format of this editor. Keep one next to any other file, because only it can still be changed here.</p></div>`;
+      <p class="libsay" id="xsay" role="status"></p><p class="hint" id="xstep" hidden></p><p class="hint"><b>Design</b> is a custom file format of this editor. Keep one next to any other file, because only it can still be changed here.</p></div>`;
   };
   const shown = (e) => { console.error(e); const s = $('#xsay') || byId('xs-step'); if (s && box.open) s.textContent = `This did not work: ${e.message}`; };
   box.addEventListener('click', async (e) => {

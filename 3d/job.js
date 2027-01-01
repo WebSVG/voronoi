@@ -1,7 +1,7 @@
 // The bytes that go to the core and come back. The other side is core/src/job.rs, keep both the same.
 import { work, region, solidOf, sizesOf, AMOUNT, ONE3 } from '../app/design.js';
 import { OBJECTS, bodyOf, stripOf, deepest, isFoam } from '../app/objects.js';
-import { toPoints, inset, placeSkin } from '../engine/index.js';
+import { toPoints, inset, placeSkin, random, regionArea } from '../engine/index.js';
 
 const FRAME = 0xffffffff;
 
@@ -25,11 +25,27 @@ export const spanIn = (s, deep, k = s.inside) => k === 'auto' ? null : deep?.spa
 export const within = (v, l) => l ? Math.min(l[1], Math.max(l[0], v)) : v;
 export const depthIn = (d, deep) => { const s = solidOf(d), l = spanIn(s, deep); return s.inside === 'auto' ? twinOf(d) : l || !deep ? within(s.twin, l) : Math.min(s.twin, room(d)); };
 // the cells of a pattern on the strip that goes around, as parts of a full turn and of the height
-const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed }).filter(([x, y]) => x >= 0 && x < W && y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
+const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed, around: true }).filter(([, y]) => y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
+// Cells that were placed by hand go along onto the object: first their centres, and the cells are then made anew around it. What is more than closes the round goes, and where the drawing is too small, others fill the gap.
+// The ones that fill stand in a fixed order around the drawing, so that a slider only adds and takes away at the edges
+const filled = new WeakMap();
+const fillUp = (d) => {
+  if (filled.has(d.pts)) return filled.get(d.pts);
+  const area = regionArea(region(d)), s = Math.sqrt(area / d.pts.length), own = d.pts.map(([u, v]) => [(u - 0.5) * d.w, (v - 0.5) * d.h]), R = Math.max(Math.sqrt(area) * 1.3, d.w / 2, d.h / 2), gap = s * 0.84, grid = new Map(), key = (x, y) => Math.floor(x / gap) * 100003 + Math.floor(y / gap), put = (p) => { const k = key(...p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); };
+  const free = ([x, y]) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of grid.get(key(x + i * gap, y + j * gap)) || []) if (Math.hypot(q[0] - x, q[1] - y) < gap) return false; return true; };
+  own.forEach(put); const rnd = random(d.seed * 7919 + 29), all = [...own], most = Math.min(60000, Math.ceil(4 * R * R / (s * s)) * 14); for (let i = 0; i < most; i++) { const p = [(rnd() * 2 - 1) * R, (rnd() * 2 - 1) * R]; if (free(p)) { put(p); all.push(p); } }
+  const out = { all, s, area }; filled.set(d.pts, out); return out;
+};
+/** long: the height of the strip as a part of a full turn */
+const carried = (d, long) => {
+  const { all, s, area } = fillUp(d), W = Math.sqrt(area / long), H = area / W, out = []; // the whole round has about as many cells as the drawing
+  for (const p of all) if (Math.abs(p[0]) < W / 2 && Math.abs(p[1]) < H / 2 && !(Math.abs(p[0]) > W / 2 - s * 0.6 && out.some((q) => q[0] * p[0] < 0 && Math.hypot(W - Math.abs(p[0] - q[0]), p[1] - q[1]) < s * 0.6))) out.push(p);
+  return out.map(([x, y]) => [(0.75 + x / W) % 1, 0.5 - y / H]); // the middle of the drawing is in front
+};
 const around = (d, what, error) => {
   const s = solidOf(d), o = OBJECTS[s.object], body = bodyOf(s.object, sizesOf(s)), [w, h, form] = body, amount = s.net === 'hollows' ? Math.min(s.puff, s.wall * 0.8) : s.puff, twin = twinOf(d);
   const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, barOf(d), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || (o.foam ? w / 600 : shown(w, h, twin || ['double', 'foam'].includes(s.inside))), twin, s.net === 'open' ? ONE3.inside.indexOf(s.inside) : 0];
-  if (d.skin && !o.foam) { const l = cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, countOf(d), d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
+  if ((d.skin || d.edited) && !o.foam) { const l = d.edited ? carried(d, stripOf(s.object, body, s.wall)) : cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, countOf(d), d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
   return new Uint8Array(new Float64Array(a).buffer);
 };
 

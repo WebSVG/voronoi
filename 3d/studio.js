@@ -10,14 +10,14 @@ export const PIECE = { flat: ['Flat piece', 'M2 20L12 9H42L32 20V25H2ZM2 20H32L4
 // what happens to the drawing: as a title, in a word, and in full
 const SAYS = {
   flat: ['Give it height', 'Given height', 'Your drawing becomes a plate with a relief. It can also bend, like a bowl or a wave.'],
-  vase: ['Wrap it around a vase', 'Wrapped', 'Your cells go all the way around, above a closed floor. The outline of your drawing is not used.'],
-  lamp: ['Wrap it around a lamp shade', 'Wrapped', 'Your cells go all the way around, and both ends are open. The outline of your drawing is not used.'],
+  vase: ['Wrap it around a vase', 'Wrapped', 'The cells are made anew all the way around, above a closed floor, so they close without a seam. Cells you placed by hand go along, as many as fit. The outline is not used, and your flat drawing stays as it is.'],
+  lamp: ['Wrap it around a lamp shade', 'Wrapped', 'The cells are made anew all the way around, so they close without a seam. Both ends are open. Cells you placed by hand go along, as many as fit. The outline is not used, and your flat drawing stays as it is.'],
   ball: ['Fill a ball with new cells', 'New cells', 'A ball needs cells in space, so these are new. They keep your settings, such as the number of cells and the bar width.']
 };
 const FRONT = -Math.PI / 2, SHOWN = 3500; // how long the extra lines stay, in ms
 const near = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); };
 
-/** use: { hire(): a worker, makeViewer, dark(), plain(), picture(d, object): html of a picture, flat(d): html of the drawing, sheet(d, whole): its cells for the moving picture, forms: html of the forms, relief(d): what the surface adds, done(d) } */
+/** use: { hire(): a worker, makeViewer, dark(), picture(d, object): html of a picture, flat(d): html of the drawing, sheet(d, whole): its cells for the moving picture, forms: html of the forms, relief(d): what the surface adds, done(d) } */
 export const makeStudio = (use) => {
   const box = document.createElement('dialog'); box.id = 'studio'; box.setAttribute('aria-labelledby', 'studio-t'); document.body.append(box);
   box.innerHTML = `<div class="libtop"><h2 id="studio-t"></h2><button class="b" data-cancel></button><button class="b go" data-done></button></div><div id="sbody"><div id="sobj" role="group" aria-label="How it becomes 3D"><p class="swhy">Your drawing is flat. Choose what turns it into 3D. You can come back and change this at any time.</p>${Object.entries(PIECE).map(([k, [t]]) => `<button data-object="${k}"><span class="sway"><span class="s2d"></span><span class="sarrow" aria-hidden="true"></span><span class="xpic"><canvas aria-hidden="true"></canvas><span class="s3d"></span></span></span><b class="sdo">${SAYS[k][0]}</b><b class="sname">${t}</b><small class="sword">${SAYS[k][1]}</small><small class="ssay">${SAYS[k][2]}</small></button>`).join('')}</div>
@@ -127,7 +127,7 @@ export const makeStudio = (use) => {
   };
   const enter = () => {
     split(true); on = object() === 'lamp' ? 'low' : 'w'; help = false; fresh = true; shown = null; grab = null; held = false; $('[data-whole]').hidden = object() === 'flat'; $('#sfree').hidden = object() === 'flat'; svg.innerHTML = ''; side(); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on && object() !== 'flat'));
-    if (!view) { view = use.makeViewer($('#sview')); view.after(paint); } view.dark(use.dark()); view.plain(use.plain()); view.size(); shape();
+    if (!view) { view = use.makeViewer($('#sview')); view.after(paint); } view.dark(use.dark()); view.size(); shape();
   };
   const pictures = () => {
     const from = d, me = run, flat = use.flat(from); for (const b of all('[data-object]')) { const id = b.dataset.object; b.querySelector('.s2d').innerHTML = id === 'ball' ? '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" fill="none" stroke="currentColor" stroke-dasharray="4 4"/></svg>' : flat; b.querySelector('.s3d').innerHTML = ''; use.picture(from, id).then((h) => { if (me === run) b.querySelector('.s3d').innerHTML = h; }).catch(console.error); }
