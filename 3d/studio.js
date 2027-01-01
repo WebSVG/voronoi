@@ -1,7 +1,7 @@
 // The page that turns 2D into 3D: choose how, then change the sizes on a drawing that lies on the cut through the middle. A ready design opens here too, before it is used.
 // It works on a copy of the design, so nothing outside changes before Done. Drawing and object always belong to the same calculation and are painted in the same frame.
-import { LIM, LIM3, edit, check, solidOf, sizesOf } from '../app/design.js';
-import { OBJECTS, CC0, isFoam } from '../app/objects.js';
+import { LIM, LIM3, edit, check, solidOf, sizesOf, keepSize } from '../app/design.js';
+import { OBJECTS, CC0, isFoam, isRound } from '../app/objects.js';
 import { rolled, room, spanIn, within, depthIn } from './job.js';
 import { play } from './turning.js';
 import { draw, plate, outline, measures, mm } from './drawing.js';
@@ -9,9 +9,9 @@ import { draw, plate, outline, measures, mm } from './drawing.js';
 export const PIECE = { flat: ['Flat piece', 'M2 20L12 9H42L32 20V25H2ZM2 20H32L42 9V14L32 25'], vase: ['Vase', 'M17 2H27Q26 8 32 13Q35 20 28 28H16Q9 20 12 13Q18 8 17 2Z'], lamp: ['Lamp shade', 'M16 4H28L38 26H6Z'], ball: ['Foam ball', 'M22 2A13 13 0 1 1 21.9 2ZM17 6A4 4 0 1 0 17.1 6ZM27 7A3.2 3.2 0 1 0 27.1 7ZM15 16A3.4 3.4 0 1 0 15.1 16ZM26 15A4.4 4.4 0 1 0 26.1 15Z'] };
 // what happens to the drawing: as a title, in a word, and in full
 const SAYS = {
-  flat: ['Give it height', 'Given height', 'Your drawing becomes a plate with a relief. It can also bend, like a bowl or a wave.'],
-  vase: ['Wrap it around a vase', 'Wrapped', 'The cells are made anew all the way around, above a closed floor, so they close without a seam. Cells you placed by hand go along, as many as fit. The outline is not used, and your flat drawing stays as it is.'],
-  lamp: ['Wrap it around a lamp shade', 'Wrapped', 'The cells are made anew all the way around, so they close without a seam. Both ends are open. Cells you placed by hand go along, as many as fit. The outline is not used, and your flat drawing stays as it is.'],
+  flat: ['Give it height', 'Given height', 'Your drawing becomes a plate with a relief. It can also bend, like a bowl or a wave. Your cells and your outline stay as they are.'],
+  vase: ['Wrap it around a vase', 'Wrapped', 'Your cells are placed anew, above a closed floor, so that they close all around. This is the only step that changes your drawing: the outline goes, and cells you placed by hand stay as far as they fit. Afterwards 2D shows the vase laid flat, with the same cells. Flat piece brings your drawing back.'],
+  lamp: ['Wrap it around a lamp shade', 'Wrapped', 'Your cells are placed anew, so that they close all around. Both ends are open. This is the only step that changes your drawing: the outline goes, and cells you placed by hand stay as far as they fit. Afterwards 2D shows the lamp shade laid flat, with the same cells. Flat piece brings your drawing back.'],
   ball: ['Fill a ball with new cells', 'New cells', 'A ball needs cells in space, so these are new. They keep your settings, such as the number of cells and the bar width.']
 };
 const FRONT = -Math.PI / 2, SHOWN = 3500; // how long the extra lines stay, in ms
@@ -25,7 +25,7 @@ export const makeStudio = (use) => {
     <div id="sside"><p id="smore" hidden>Change what you like, or use it as it is. Cells, surface and colours can be changed in the menu afterwards.</p><div id="srows"></div><p class="hint" id="ssays"></p><p class="hint" id="show"></p><p class="hint" id="sfree">Yours to use in any way, also to sell. <a href="${CC0}" target="_blank" rel="noopener">Licence CC0</a></p></div></div>`;
   const $ = (q) => box.querySelector(q), all = (q) => box.querySelectorAll(q), svg = $('#sdraw'), pic = $('#spic');
   // d: the copy that is changed. shown: what the last calculation made of it, { d, deep, size }. on: the size that is touched
-  let d = null, was = null, deep = null, shown = null, view = null, worker = null, on = '', help = false, helpT = 0, busyT = 0, busy = false, wish = false, run = 0, whole = false, fresh = true, held = false, grab = null, moved = false, ready = null, stops = [];
+  let d = null, was = null, deep = null, shown = null, view = null, worker = null, on = '', help = false, helpT = 0, busyT = 0, busy = false, wish = false, first = 0, run = 0, whole = false, fresh = true, held = false, grab = null, moved = false, ready = null, stops = [];
   const s = () => solidOf(d), object = () => s().object, net = () => s().net === 'open' && !isFoam(object());
 
   // ---- the sizes: id, name, from, to, step, unit ----
@@ -100,7 +100,12 @@ export const makeStudio = (use) => {
   // ---- the sliders ----
   const values = () => {
     for (const [k, , a, b] of rows()) { const e = $(`[data-size="${k}"]`), n = $(`[data-type="${k}"]`), v = value(k); if (!e) continue; e.min = a; e.max = Math.max(b, v); e.value = v; if (document.activeElement !== n) { n.value = mm(v); n.classList.remove('bad'); } }
-    extras(); const o = object(), now = deep?.became, t = net() ? depthIn(d, deep) : 0; $('#ssays').textContent = o === 'flat' ? 'The outline is chosen in the menu, under 2D into 3D.' : o === 'ball' ? 'Skin is how thick the net on the outside is. The ball has no flat foot, so print it with supports or a raft.' : !net() ? `The wall is closed.${s().net === 'hollows' ? '' : ` ${s().net === 'pebbles' ? 'The stones' : 'The bars'} stand out of it, so the whole object is up to ${mm(2 * s().puff)} mm wider than these measures.`}` : now === 'foam' ? `The wall is foam, ${mm(t + 2 * s().wall)} mm thick.` : now === 'double' ? `The wall is two nets, ${mm(t)} mm apart.` : s().inside === 'auto' && room(d) < 1 ? 'The wall is one net. There is no room behind it.' : 'The wall is one net. Depth puts more behind it.';
+    extras(); cells(); const o = object(), now = deep?.became, t = net() ? depthIn(d, deep) : 0; $('#ssays').textContent = o === 'flat' ? 'The outline is chosen in the menu, under 2D into 3D.' : o === 'ball' ? 'Skin is how thick the net on the outside is. The ball has no flat foot, so print it with supports or a raft.' : !net() ? `The wall is closed.${s().net === 'hollows' ? '' : ` ${s().net === 'pebbles' ? 'The stones' : 'The bars'} stand out of it, so the whole object is up to ${mm(2 * s().puff)} mm wider than these measures.`}` : now === 'foam' ? `The wall is foam, ${mm(t + 2 * s().wall)} mm thick.` : now === 'double' ? `The wall is two nets, ${mm(t)} mm apart.` : s().inside === 'auto' && room(d) < 1 ? 'The wall is one net. There is no room behind it.' : 'The wall is one net. Depth puts more behind it.';
+  };
+  // what the last change did to the cells of a vase or a lamp shade
+  const cells = () => {
+    if (!d.flat) return; const { dense } = s(), n = d.pts.length, k = n - first; all('[data-dense]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.dense === 'yes') === !!dense));
+    const t = `${n} cells, ${k ? `${Math.abs(k)} ${k > 0 ? 'added' : 'removed'}` : 'none added or removed'}. ${!dense ? 'With another size they stretch.' : n >= LIM.count[1] ? 'More are not possible.' : (d.skin || d.follow) && !d.edited ? 'Another size places the pattern anew, with cells as large as now.' : 'With another size some are added or go, and the others stay.'}`; if ($('#scells').textContent !== t) $('#scells').textContent = t;
   };
   // a flat piece: how it bends, and where its height comes from
   const extras = () => {
@@ -110,7 +115,7 @@ export const makeStudio = (use) => {
   const line = ([k, t, a, b, step, unit]) => `<div class="r" data-row="${k}"><label for="s-${k}">${t}${unit ? `, ${unit}` : ''}</label><input type="range" id="s-${k}" data-size="${k}" min="${a}" max="${b}" step="${step}"><input class="n" data-type="${k}" inputmode="decimal" autocomplete="off" aria-label="${t}, exact value"></div>`;
   const side = () => {
     const l = rows().map((x) => [x[0], line(x)]), of = (...k) => l.filter((x) => k.includes(x[0])).map((x) => x[1]).join(''), climb = of('climb');
-    $('#srows').innerHTML = object() !== 'flat' ? l.map((x) => x[1]).join('') : `${of('w', 'h', 'floor', 'edge')}<h3>Form</h3>${use.forms}${of('bent')}${climb}<p class="hint">${climb ? 'Form, Bend and Climb are also in the menu, under Form and Highest place. They are' : 'Form and Bend are also in the menu, under Form. They are'} the same settings, so a change here shows there too.</p><div class="r" id="stotalrow"><span>Total height</span><output id="stotal"></output></div><p class="hint" id="sfrom"></p>`; values();
+    $('#srows').innerHTML = object() !== 'flat' ? l.map((x) => x[1]).join('') + (isRound(object()) ? `<h3>When the size changes</h3><div class="seg" role="group" aria-label="What the cells do when the size changes"><button data-dense="no">Same cells</button><button data-dense="yes">Same cell size</button></div><p class="hint" id="scells" role="status"></p>` : '') : `${of('w', 'h', 'floor', 'edge')}<h3>Form</h3>${use.forms}${of('bent')}${climb}<p class="hint">${climb ? 'Form, Bend and Climb are also in the menu, under Form and Highest place. They are' : 'Form and Bend are also in the menu, under Form. They are'} the same settings, so a change here shows there too.</p><div class="r" id="stotalrow"><span>Total height</span><output id="stotal"></output></div><p class="hint" id="sfrom"></p>`; values();
   };
   $('#sside').addEventListener('input', (e) => {
     const { size, type } = e.target.dataset; if (size) { held = true; change({ [size]: +e.target.value }); touch(size); }
@@ -126,7 +131,7 @@ export const makeStudio = (use) => {
     $('#studio-t').textContent = ready ? ready.title : 'Turn 2D into 3D'; $('#show').textContent = ready || object() === 'flat' ? '' : SAYS[object()][2]; all('[data-object]').forEach((b) => b.setAttribute('aria-pressed', yes && b.dataset.object === object()));
   };
   const enter = () => {
-    split(true); on = object() === 'lamp' ? 'low' : 'w'; help = false; fresh = true; shown = null; grab = null; held = false; $('[data-whole]').hidden = object() === 'flat'; $('#sfree').hidden = object() === 'flat'; svg.innerHTML = ''; side(); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on && object() !== 'flat'));
+    first = d.pts.length; split(true); on = object() === 'lamp' ? 'low' : 'w'; help = false; fresh = true; shown = null; grab = null; held = false; $('[data-whole]').hidden = object() === 'flat'; $('#sfree').hidden = object() === 'flat'; svg.innerHTML = ''; side(); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on && object() !== 'flat'));
     if (!view) { view = use.makeViewer($('#sview')); view.after(paint); } view.dark(use.dark()); view.size(); shape();
   };
   const pictures = () => {
@@ -138,6 +143,7 @@ export const makeStudio = (use) => {
   box.addEventListener('click', (e) => {
     e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.form) { help = true; d = edit(d, { solid: { ...s(), form: x.form } }); side(); touch('bent'); shape(); }
+    else if (x.dense) { d = keepSize(d, x.dense === 'yes'); values(); }
     else if (x.object) { if (x.object === object() && $('#sbody').classList.contains('split')) return; deep = null; d = edit(d, { solid: { ...s(), object: x.object } }); enter(); }
     else if ('cancel' in x) box.close(); else if ('done' in x) { const n = check(d); box.close(); if (n && ready) ready.use(n); else if (n && d !== was) use.done(n); }
     else if ('whole' in x) { whole = !whole; b.setAttribute('aria-pressed', whole); planes(); } else if (x.szoom) view?.zoom(+x.szoom); else if ('front' in x) front();

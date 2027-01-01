@@ -118,4 +118,4 @@ export const placeSkin = ({ skin, region, w, h, count, seed = 1, around = false 
   return around ? best.map(([x, y]) => [(x % w + w) % w, y]) : best;
 };
 /** Which place in the palette the cell at x, y gets, 0..1. r is a random number of that cell. */
-export const toneOf = ({ mix, region, w, h, count }) => { const rule = skinOf(mix); return rule && rule.tone ? rule.tone(ground(region, w, h, count, 1)) : (x, y, r) => r; };
+export const toneOf = ({ mix, region, w, h, count, around = false }) => { const rule = skinOf(mix); return rule && rule.tone ? rule.tone(ground(region, w, h, count, 1, around)) : (x, y, r) => r; };

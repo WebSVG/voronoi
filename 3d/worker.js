@@ -7,8 +7,8 @@ import { make3mf, makeStl, weld } from './three-mf.js';
 
 const core = fetch(new URL('core.wasm', import.meta.url)).then((r) => { if (!r.ok) throw new Error('The calculating part could not be loaded'); return r.arrayBuffer(); }).then(wasmCore); core.catch(() => {});
 
-// around an object the cells are not those of the flat drawing, so they take the colours by chance
-const inkOf = (d) => { const l = d.palette; return l ? (i) => l[Math.floor(random(d.colours * 1009 + i * 17 + 5)() * l.length)] : colour({ ...d, solid: null }); };
+// foam has cells of its own, so they take the colours by chance
+const inkOf = (d) => { if (!isFoam(solidOf(d).object)) return colour({ ...d, solid: { ...d.solid, tone: 'own' } }); const l = d.palette; return l ? (i) => l[Math.floor(random(d.colours * 1009 + i * 17 + 5)() * l.length)] : colour({ ...d, solid: null }); };
 const paint = (d, { pos, runs }, dark) => {
   const s = solidOf(d), object = rolled(d), climb = object && s.tone === 'climb', col = new Float32Array(pos.length), of = object ? inkOf(d) : colour(d), frame = linear(frameColour(d, dark)), ramp = s.ramp.map(linear); let k = 0, lo = Infinity, hi = -Infinity;
   if (climb) for (let i = 2; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); }

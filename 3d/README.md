@@ -32,6 +32,8 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 
 `solid.object` is `flat`, or the object the cells are rolled around. `../core/src/roll.rs` does this without a grid: the cells live on a strip whose ends meet, and triangles are halved until they are close enough to the true surface. The largest error in mm is part of the job. `../core/src/exact.rs` makes the double net, and the faces and edges of every surface for a STEP file, which `step.rs` writes. `foam.rs` fills a ball or the wall of an object with cells. `flat.rs` does the same for a flat piece, with real arcs. The screen shows the quick triangles of `height.rs` and `roll.rs`, and the files for saving come from the formulas. Both start from the same cells. A new turned object needs an entry in `../app/objects.js`, a form in `profile` of `roll.rs`, and an icon in `main.js`.
 
+Only the centres of the cells are kept, in `pts` of the design, and 2D and 3D use the same ones. 2D shows the object laid flat, `../engine/around.js`. `wrap` in `../app/design.js` is the only step that loses something, and the flat drawing from before waits in `flat`. What each setting does to the cells is a table in voronoi-context, `specification/spec.md`.
+
 ## The menu
 
 A list with one open section at a time, `SECTIONS` in `main.js`. Its limits are in voronoi-context, `specification/menu-model.md`.

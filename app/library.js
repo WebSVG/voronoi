@@ -14,7 +14,7 @@ export const SIMPLE = [
   ['rect', 'Box', 'M3 6H29V22H3Z', 'Four straight sides, in any size.', 'Panels, trays, coasters and doors.'], ['round', 'Round', 'M16 4a12 10 0 1 0 .01 0Z', 'A circle or an oval.', 'Trivets, clock faces and lids.'],
   ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z', 'A round top on a straight base.', 'Window pictures, mirrors and lanterns.'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z', 'Two curves with two tips.', 'Pendants, earrings and place cards.']
 ];
-export const shapeName = (d) => d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
+export const shapeName = (d) => d.flat ? `${OBJECTS[d.solid.object].t} laid flat` : d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
 const bodyName = (d) => OBJECTS[d.solid?.object]?.t.toLowerCase();
 const cellsName = (d) => d.skin ? skinOf(d.skin).t : 'Free cells';
 export const chosen = (d) => `${cellsName(d)}, ${shapeName(d)}`;
@@ -26,7 +26,7 @@ const USE = {
 };
 const KINDS = {
   pattern: ['Pattern', 'Cells and colours', (d, solid) => solid && bodyName(d) ? `Each picture is your ${bodyName(d)} with other cells and colours. Its form and size stay.` : `Each picture is your outline, ${shapeName(d)}, with other cells and colours. Outline and size stay.`],
-  shape: ['Shape', 'Another outline', (d) => `Each picture is another outline with your cells: ${cellsName(d)}. They are placed anew for each one.`],
+  shape: ['Shape', 'Another outline', (d) => d.flat ? `Only a flat piece has an outline. Choosing one here ends the wrapping around the ${bodyName(d)}, and Undo brings it back.` : `Each picture is another outline with your cells: ${cellsName(d)}. They are placed anew for each one.`],
   ready: ['Ready designs', 'Replace everything', () => 'A ready design replaces everything: outline, size, cells and colours. Undo brings your design back.']
 };
 const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours', 'Only colours']];

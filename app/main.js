@@ -1,7 +1,8 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, inks, withInks } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, inks, withInks, sizesOf } from './design.js';
+import { nameOf } from './objects.js';
 import { SECTIONS, HINTS, nextShape, show } from './sections.js';
 import { ico } from './icons.js';
 
@@ -21,10 +22,12 @@ let d, tool = 'move', past = [], future = [], lastKey = null, lastAt = 0, parts 
 const change = (key, patch) => {
   const now = Date.now();
   if (key !== lastKey || now - lastAt > 700) { past.push(d); if (past.length > 100) past.shift(); }
-  lastKey = key; lastAt = now; future = []; spot = null; d = edit(d, patch); later();
+  lastKey = key; lastAt = now; future = []; spot = null; const was = d; d = edit(d, patch); left(was); later();
 };
-const load = (next, text) => { if (!next) { say(text || 'This file could not be read.'); return false; } past.push(d); future = []; lastKey = null; spot = null; parts = null; d = next; zoom = null; later(); return true; };
-const step = (from, to) => { if (!from.length) return; to.push(d); d = from.pop(); lastKey = null; spot = null; later(); };
+const load = (next, text) => { if (!next) { say(text || 'This file could not be read.'); return false; } past.push(d); future = []; lastKey = null; spot = null; parts = null; const was = d; d = next; left(was); zoom = null; later(); return true; };
+// only a flat piece has an outline, so choosing one ends the wrapping
+const left = (was) => { if (was?.flat && !d.flat) say(`This is a flat piece again, no longer wrapped around the ${nameOf(was.solid.object)}. Undo brings the ${nameOf(was.solid.object)} back.`); };
+const step = (from, to) => { if (!from.length) return; $('note').hidden = true; to.push(d); d = from.pop(); lastKey = null; spot = null; later(); };
 const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); clearTimeout(saveT); saveT = setTimeout(() => store.set('design', d), 400); };
 const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { $('note').hidden = true; }, 6000); };
 
@@ -40,8 +43,9 @@ const paint = (n, stroke) => {
   return `${n.look === 'both' ? `<path fill="${frameNow(n)}" fill-rule="evenodd" d="${edge}"/>` : ''}${out.cells.map((p) => `<path fill="${c(p.i)}"${line} fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
 };
 const borders = (n) => work({ ...n, look: 'lines' }).lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
+const sheetHigh = () => d.flat ? $('sheet').offsetHeight : 0;
 const view = () => {
-  const b = svg.getBoundingClientRect(), bw = Math.max(120, b.width), bh = Math.max(100, b.height), [l, r, t, m] = bw < 480 || bh < 420 ? [28, 22, 28, 36] : [46, 46, 46, 46]; // room for the sizes, the handles and the links below
+  const b = svg.getBoundingClientRect(), bw = Math.max(120, b.width), bh = Math.max(100, b.height), [l, r, t, m] = bw < 480 || bh < 420 ? [28, 22, 28 + sheetHigh(), 36] : [46, 46, 46 + sheetHigh(), 46]; // room for the sizes, the handles and the links below
   const u = Math.max(d.w / Math.max(60, bw - l - r), d.h / Math.max(50, bh - t - m));
   if (drag && drag.g) return { ...drag.V, bw, bh, fit: u };
   return zoom ? { ...zoom, bw, bh, fit: u } : { u, x: -((bw + l - r) * u - d.w) / 2, y: -((bh + t - m) * u - d.h) / 2, bw, bh, fit: u };
@@ -50,7 +54,7 @@ const CURSOR = { x: 'ew-resize', y: 'ns-resize' };
 const HANDLES = [['x', 1, 0, 0, 'Drag to change the width'], ['y', 0, 1, 90, 'Drag to change the height']];
 // the shape of one cell, also where it is too small to be made or only lines are drawn
 const shapeOf = (n, i) => { const c = work(n).cells.find((x) => x.i === i) || work({ ...n, look: 'pieces', gap: 0, rim: 0, round: 0, tool: 0 }).cells.find((x) => x.i === i); return c ? c.paths.map((p) => toPath(p)).join('') : ''; };
-const nearest = (p) => { let i = 0, m = Infinity; d.pts.forEach((q, j) => { const l = Math.hypot(q[0] * d.w - p[0], q[1] * d.h - p[1]); if (l < m) { m = l; i = j; } }); return i; };
+const nearest = (p) => { let i = 0, m = Infinity; d.pts.forEach((q, j) => { const a = Math.abs(q[0] * d.w - p[0]), l = Math.hypot(d.flat ? Math.min(a, d.w - a) : a, q[1] * d.h - p[1]); if (l < m) { m = l; i = j; } }); return i; };
 // the design as it would be after a click with Add, and the shape of the new cell
 const preview = () => {
   if (tool !== 'add' || !spot || (drag && !drag.tap) || d.pts.length >= LIM.count[1] || !inside(spot, region(d))) return null;
@@ -60,6 +64,7 @@ const preview = () => {
 // a cell centre in pixels: smaller on a small screen and where the cells are small
 const dotSize = (n, k) => Math.min(small() ? 5.5 : 8, Math.max(3, 0.16 * Math.sqrt(regionArea(region(n)) / n.pts.length) / k));
 const draw = () => {
+  $('sheet').hidden = !d.flat; if (d.flat) { const t = `<b>Your ${nameOf(d.solid.object)}, laid flat.</b> The dashed sides are joined. What you change here changes in 3D too.`; if ($('sheet').innerHTML !== t) $('sheet').innerHTML = t; }
   V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag && !drag.tap ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = (n.skin ? n.pts.filter((p) => inside([p[0] * d.w, p[1] * d.h], region(n))) : n.pts).map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
@@ -67,6 +72,7 @@ const draw = () => {
   ${mark !== undefined ? `<path id="next" class="${tool}" d="${shapeOf(n, mark)}" fill-rule="evenodd"/>` : ''}
   ${d.borders && d.look !== 'lines' ? `<path d="${borders(n)}" fill="none" style="stroke:var(--halo)" stroke-width="${3.4 * k}"/><path d="${borders(n)}" fill="none" style="stroke:var(--go)" stroke-width="${1.4 * k}"/>` : ''}
   ${d.centres || tool !== 'move' ? `<path d="${dot}" style="stroke:var(--ring)" stroke-width="${size * k}" stroke-linecap="round"/><path d="${dot}" style="stroke:var(--dot)" stroke-width="${size / 2 * k}" stroke-linecap="round"/>` : ''}
+  ${d.flat ? `<path d="M0 0V${d.h}M${d.w} 0V${d.h}" fill="none" style="stroke:var(--halo)" stroke-width="${4 * k}"/><path d="M0 0V${d.h}M${d.w} 0V${d.h}" fill="none" style="stroke:var(--go)" stroke-width="${2 * k}" stroke-dasharray="${7 * k} ${5 * k}"/>` : ''}
   <g style="fill:var(--size)" font-size="${13 * k}" text-anchor="middle"><text x="${d.w / 2}" y="${-12 * k}">${show(d.w, d.unit)} ${d.unit}</text><text transform="translate(${-12 * k} ${d.h / 2}) rotate(-90)">${show(d.h, d.unit)} ${d.unit}</text></g>
   ${HANDLES.map(([g, x, y, turn, tip]) => `<g data-g="${g}" transform="translate(${x ? d.w + 11 * k : d.w / 2} ${y ? d.h + 11 * k : d.h / 2}) scale(${k}) rotate(${turn})" style="cursor:${CURSOR[g]}"><title>${tip}</title><rect x="-9" y="-26" width="30" height="52" fill="transparent"/><rect class="knob" x="-2.5" y="-15" width="5" height="30" rx="2.5"/></g>`).join('')}`;
   sync();
@@ -123,13 +129,14 @@ const sync = () => {
   const low = lock(), of = (k) => k === 'round' ? Math.max(d.round, low) : d[k]; $('round').parentElement.style.setProperty('--lock', low / 100); $('round').parentElement.classList.toggle('locked', low > 0);
   all('[data-k]').forEach((e) => { e.value = of(e.dataset.k); });
   all('[data-n]').forEach((e) => { const k = e.dataset.n; if (document.activeElement !== e) { e.value = LEN.has(k) ? show(d[k], d.unit) : of(k); e.classList.remove('bad'); } });
-  all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v); });
+  all('[data-set]').forEach((e) => { const [k, v] = e.dataset.set.split(':'); e.setAttribute('aria-pressed', d[k] === v && !(k === 'shape' && d.flat)); });
   all('[data-check]').forEach((e) => { e.checked = d[e.dataset.check]; });
   all('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool));
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !titled(d.custom.name));
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
   grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = placed(d) ? 'Mix colours' : d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  for (const id of ['sizehint', 'outhint', 'barhint']) $(id).hidden = !d.flat; if (d.flat) { const o = nameOf(d.solid.object), m = sizesOf(d.solid), n = (v) => `${show(v, d.unit)} ${d.unit}`; $('sizehint').textContent = `The size of the flat sheet and of the files saved here. Rolled up in 3D, the ${o} is ${n(d.w / Math.PI)} wide and ${n(m.h)} high. The sheet is higher, because it shows cells at narrow places larger than they are on the ${o}. A new size here changes the ${o} too. ${d.solid.dense ? 'Its cells keep their size, so some are added or go.' : 'Its cells stay the same and stretch.'} You choose that in 3D, under Turn 2D into 3D.`; $('outhint').textContent = `Only a flat piece has an outline. Choosing one here ends the wrapping around the ${o}.`; $('barhint').textContent = `Bar width and roundness are the same in 3D. Outer rim and tool diameter are only for the flat sheet.`; }
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -151,7 +158,7 @@ const ideasSoon = () => { if (ideaFor === d) return; clearTimeout(ideaT); ideaT 
 const ideas = () => {
   if (ideaFor === d) return; ideaFor = d; const run = ++ideaRun, from = d, box = document.querySelector('.ideas');
   const around = ['even', 'centre', 'left', 'edge', 'top'];
-  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], ['New outline', { shape: nextShape(d.shape) }], d.skin ? ['Other pattern', wear(d, SKINS[(SKINS.findIndex((x) => x.id === d.skin) + 1) % SKINS.length].id)] : d.follow ? ['Free cells', { follow: false }] : d.shape === 'custom' ? ['Follow outline', { follow: true }] : ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
+  ideaList = [['More cells', { count: Math.min(LIM.count[1], Math.round(d.count * 1.6)) }], d.look === 'lines' ? ['As a frame', { look: 'frame' }] : ['Wider bars', { gap: Math.min(LIM.gap[1], Math.max(0.5, d.gap * 1.8)) }], d.flat ? ['Higher', { h: d.h * 1.25 }] : ['New outline', { shape: nextShape(d.shape) }], d.skin ? ['Other pattern', wear(d, SKINS[(SKINS.findIndex((x) => x.id === d.skin) + 1) % SKINS.length].id)] : d.follow ? ['Free cells', { follow: false }] : d.shape === 'custom' || d.flat ? [d.flat ? 'Rows at the edge' : 'Follow outline', { follow: true }] : ['Other density', { density: around[(around.indexOf(d.density) + 1) % 5] }], d.look === 'lines' ? ['As pieces', { look: 'pieces' }] : roundness() > (100 + lock()) / 2 ? [lock() ? 'Least round' : 'Sharp corners', { round: 0 }] : ['Round corners', { round: 100 }], ['New pattern', { seed: d.seed % 9999 + 1 }]];
   if (box.childElementCount !== 6) box.innerHTML = ideaList.map((_, i) => `<button data-i="${i}"></button>`).join('');
   const one = (i) => { if (run !== ideaRun || i > 5) return; const [t, p] = ideaList[i], n = edit(from, p); ideaList[i][2] = n; box.children[i].innerHTML = `<svg viewBox="0 0 ${n.w} ${n.h}" aria-hidden="true">${paint(n, Math.max(n.w, n.h) / 90)}</svg>${t}`; setTimeout(one, 0, i + 1); };
   one(0);
@@ -289,10 +296,11 @@ const square = (id) => { const p = skinOf(id), count = Math.min(30, Math.round(p
 const at = (e) => { const b = svg.getBoundingClientRect(); return [V.x + (e.clientX - b.left) * V.u, V.y + (e.clientY - b.top) * V.u]; };
 // Without this the browser selects the size text, then drags that selection and cancels ours.
 svg.addEventListener('mousedown', (e) => e.preventDefault()); svg.addEventListener('dragstart', (e) => e.preventDefault());
-const pick1 = (p) => !inside(p, region(d)) ? null : tool === 'add' ? p : tool === 'remove' && d.pts.length <= LIM.count[0] ? null : nearest(p); // what a click at p would change
+const fewest = () => d.flat ? 3 : LIM.count[0];
+const pick1 = (p) => !inside(p, region(d)) ? null : tool === 'add' ? p : tool === 'remove' && d.pts.length <= fewest() ? null : nearest(p); // what a click at p would change
 const act = (p) => { // with a pattern, some centres lie outside of the outline and are not in the count
   if (tool === 'add' && d.pts.length < LIM.count[1]) { const pts = [...d.pts, [p[0] / d.w, p[1] / d.h]]; change('add' + Date.now(), { pts, count: d.count + 1, edited: true }); }
-  if (tool === 'remove' && d.pts.length > LIM.count[0]) { const i = nearest(p), pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: Math.max(LIM.count[0], d.count - 1), edited: true }); }
+  if (tool === 'remove' && d.pts.length > fewest()) { const i = nearest(p), pts = d.pts.filter((_, j) => j !== i); change('rem' + Date.now(), { pts, count: Math.max(LIM.count[0], d.count - 1), edited: true }); }
 };
 // Fingers: one moves a cell, or shows what Add and Remove would change and does it when it lifts. A second finger takes that back and zooms.
 const fingers = new Map();
@@ -333,7 +341,7 @@ svg.addEventListener('pointermove', (e) => {
     const q = { mm: 1, cm: 1, in: 25.4 / 16 }[d.unit], r = (x) => Math.max(LIM.w[0], Math.min(LIM.w[1], Math.round(x / q) * q)), w = r(drag.w + p[0] - drag.p[0]), h = r(drag.h + p[1] - drag.p[1]);
     if (d.lock) { const k = drag.g === 'y' ? h / drag.h : w / drag.w; change('drag', { w: drag.w * k, h: drag.h * k }); } else change('drag', drag.g === 'x' ? { w } : { h });
     lastAt = Infinity; // the whole drag is one undo step
-  } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
+  } else { const q = [p[0] + drag.off[0], p[1] + drag.off[1]]; if (d.flat) q[0] = (q[0] % d.w + d.w) % d.w; if (inside(q, region(d))) { change(drag.key, { pts: d.pts.map((o, j) => j === drag.i ? [q[0] / d.w, q[1] / d.h] : o), edited: true }); lastAt = Infinity; } }
 });
 svg.addEventListener('pointerleave', () => { if (spot !== null) { spot = null; later(); } });
 const drop = (e) => {

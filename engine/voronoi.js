@@ -15,14 +15,15 @@ const cut = (poly, nx, ny, c, label) => {
   return out;
 };
 
+// first: only the cells of so many sites, the others are there as neighbours
 // sites in the box 0..w, 0..h; returns one polygon per site, points are [x, y, neighbour or -1]
-export const voronoi = (sites, w, h, gap = 0) => {
+export const voronoi = (sites, w, h, gap = 0, first = sites.length) => {
   const n = sites.length, s = Math.sqrt(w * h / Math.max(1, n)) || 1, nx = Math.max(1, Math.ceil(w / s)), ny = Math.max(1, Math.ceil(h / s));
   const col = (x) => Math.min(nx - 1, Math.max(0, Math.floor(x / s))), row = (y) => Math.min(ny - 1, Math.max(0, Math.floor(y / s)));
   const grid = Array.from({ length: nx * ny }, () => []);
   sites.forEach((p, i) => grid[row(p[1]) * nx + col(p[0])].push(i));
   const m = 1 + Math.hypot(w, h) * 0.01;
-  return sites.map((p, i) => {
+  return sites.slice(0, first).map((p, i) => {
     let poly = [[-m, -m, -1], [w + m, -m, -1], [w + m, h + m, -1], [-m, h + m, -1]];
     const cx = col(p[0]), cy = row(p[1]);
     for (let k = 0; k <= Math.max(nx, ny); k++) {
