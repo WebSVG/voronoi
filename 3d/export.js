@@ -22,12 +22,13 @@ export const makeExport = (use) => {
     if (made && made.d === d && made.error === error) return made.go;
     const go = (async () => { const facts = await use.ask('files', { design: d, error }), step = await use.ask('step', { design: d }).catch((e) => ({ failed: e.message })); const pics = {}; return { d, error, facts, step: step.failed ? null : step, no: step.failed, pics }; })(); made = { d, error, go }; go.catch(() => { made = null; }); return go;
   };
-  const picture = (x, k, close, grey) => x.pics[[k, close, grey]] ||= use.snap(x.facts.mesh, { grey: grey || k === 'stl' || k === 'step', flat: FORMATS[k].flat, lines: k === 'step' && !x.step ? '' : FORMATS[k].lines }, close ? 'near' : 'start');
+  // in colour where the file keeps colours
+  const picture = (x, k, close) => x.pics[[k, close]] ||= use.snap(x.facts.mesh, { grey: k === 'stl' || k === 'step', flat: FORMATS[k].flat, lines: k === 'step' && !x.step ? '' : FORMATS[k].lines }, close ? 'near' : 'start');
   const fill = async (section) => {
     const me = ++run, d = use.design(); if (!section) for (const k of keys) { const e = $('#xf-' + k); if (e) e.textContent = '…'; }
     const x = await make(d, STEPS[at]); if (me !== run) return; known = x; if (!section && $('#xstep')) { $('#xstep').innerHTML = x.no || NEW; $('#xhint').textContent = x.facts.rough ? 'This mix has no formula, so 3MF and STL have the triangles that you see on the screen. The largest error does nothing here.' : ERROR; $('.xerr').classList.toggle('off', !!x.facts.rough); $('#xe').disabled = !!x.facts.rough; }
     for (const k of keys) {
-      const no = k === 'step' && x.no, l = no ? [] : words(k), src = `<img src="${picture(x, k, section || near, section)}" alt="">`;
+      const no = k === 'step' && x.no, l = no ? [] : words(k), src = `<img src="${picture(x, k, section || near)}" alt="">`;
       if (section) { byId('xs-' + k).innerHTML = src; byId('xn-' + k).innerHTML = no ? 'Not for this mix' : l.slice(0, 2).join('<br>'); }
       else if ($('#xi-' + k)) { $('#xi-' + k).innerHTML = src; $('#xf-' + k).innerHTML = no ? 'Not for this mix' : l.map((t) => `<span>${t}</span>`).join(''); const b = $(`[data-xsave=${k}]`); b.disabled = !!no; }
     }

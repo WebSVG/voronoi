@@ -15,7 +15,6 @@
 #panel{margin-right:0}.group{display:flex;flex-direction:column;gap:6px}.group[hidden]{display:none}.hd svg{flex:none;color:var(--soft)}.c span{display:block}.c small{display:block;font-size:13px;color:var(--soft)}.c{align-items:flex-start;padding:5px 0}.hint a{color:var(--deep)}
 body.list #rail{display:none}body.list .sec.on{box-shadow:inset 3px 0 var(--go)}body.list .sec.on .hdw{background:hsl(var(--h) var(--s) var(--l84))}body.list .hd{min-height:44px}
 body.list[data-mode=side]{grid-template-columns:minmax(0,1fr) 410px}
-body:not(.exact) .n{border-color:transparent;background:none;cursor:default;pointer-events:none}
 .n4 .t{min-height:62px}
 body[data-mode=under] #rail{grid-column:1/-1;padding-right:6px}body[data-mode=under] #bd-start,body[data-mode=under] #bd-object{columns:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 32px;align-content:start;align-items:start}body[data-mode=under] #bd-start .choose{grid-row:1/3;min-height:0}body[data-mode=under] #bd-export{columns:auto;display:flex;flex-direction:row;gap:16px}
 body[data-mode=under] #bd-start[hidden],body[data-mode=under] #bd-object[hidden],body[data-mode=under] #bd-export[hidden]{display:none}body[data-mode=under] #platebox .choose{min-height:0;padding:5px 10px;grid-template-columns:minmax(0,1fr) auto}
