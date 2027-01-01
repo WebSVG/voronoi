@@ -4,9 +4,11 @@
 //! in `bin/dev.rs` runs the same function natively. The layout of the bytes is in `job.rs`.
 
 pub mod earcut;
+pub mod exact;
 pub mod height;
 pub mod job;
 pub mod roll;
+pub mod step;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

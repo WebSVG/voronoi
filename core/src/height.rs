@@ -372,7 +372,7 @@ fn outside(p: P, plate: &[Vec<Vec<P>>]) -> f64 {
 }
 /// A quick hash for pairs of points. The usual one is made to resist attacks, and took most of the time here
 #[derive(Default)]
-struct Quick(u64);
+pub(crate) struct Quick(u64);
 impl Hasher for Quick {
     fn finish(&self) -> u64 {
         self.0
