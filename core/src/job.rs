@@ -12,7 +12,7 @@
 //!
 //! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file, 7 exact shape, 8 exact STL file), kind, its three numbers, w, height,
 //! no floor, bar, wall, surface, amount, round, largest error,
-//! the space behind the first net or 0, then 0, how many, how even, small, seed,
+//! the depth behind the first net or 0, what to make of it (0 as it fits, 1 one net, 2 two nets, 3 foam), then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //!
 //! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
@@ -21,8 +21,9 @@
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
 //!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges.
-//!   An open net around an object ends with what it became (u32: 0 one net, 1 two nets, 2 foam), and as f32 the space behind
-//!   the first net from which there is foam, and the largest space
+//!   An open net around an object ends with what it became (u32: 0 one net, 1 two nets, 2 foam), and as f32 the depth behind
+//!   the first net from which there is foam by itself, the largest one, and the smallest and largest for one net, two nets and foam.
+//!   These are not numbers where it can't be made. Then it becomes what fits
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 3, STEP file: count bytes, faces, points
 //! - kind 0, a problem: count bytes of text
@@ -101,6 +102,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let (w, tall, open, bar, wall) = (i.num()?.clamp(5.0, 3000.0), i.num()?.clamp(2.0, 3000.0), i.num()? > 0.0, i.num()?.max(0.2), i.num()?.max(0.2));
     let (face, amount, round, error) = (i.num()? as u32, i.num()?, i.num()?.clamp(0.0, 1.0), i.num()?.max(1e-3));
     let gap = i.num()?.clamp(0.0, 100.0);
+    let want = [None, Some(Kind::Net), Some(Kind::Double), Some(Kind::Foam)][(i.num()? as usize).min(3)];
     let cells = if i.num()? > 0.0 {
         Cells::Own(i.rings()?.concat())
     } else {
@@ -134,10 +136,15 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     }
     // one net, two nets or foam. One net alone is quicker in `roll.rs`, and as exact
     let most = foam::deepest(&e) - 2.0 * wall;
-    let (shape, became) = if gap == 0.0 && what != 5 {
+    // how much of the whole thickness is behind the first net: one net only gets thicker, the others have a second one
+    let first = |k: Kind| if k == Kind::Net { wall } else { 2.0 * wall };
+    let spans = [Kind::Net, Kind::Double, Kind::Foam].map(|k| foam::limits(&e, k).ok().filter(|l| l.0 <= l.1).map(|l| (l.0 - first(k), l.1 - first(k))));
+    let want = want.filter(|&k| spans[k as usize].is_some());
+    let depth = want.map_or(2.0 * wall + gap.min(most), |k| first(k) + gap);
+    let (shape, became) = if gap == 0.0 && what != 5 && matches!(want, None | Some(Kind::Net)) {
         (roll::build(&job)?.0, Kind::Net)
     } else {
-        let (solid, became) = foam::deep(&e, 2.0 * wall + gap.min(most), match job.cells { Cells::Free { seed, .. } => seed, _ => 1 }, None)?;
+        let (solid, became) = foam::deep(&e, depth, match job.cells { Cells::Free { seed, .. } => seed, _ => 1 }, want)?;
         if what == 5 {
             return Ok(step(&solid));
         }
@@ -146,7 +153,8 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let mut o = answer(&shape, stl, what > 5)?;
     if !stl {
         o.extend((became as u32).to_le_bytes());
-        for v in [foam::starts(&e) - 2.0 * wall, most] {
+        let spans = spans.iter().flat_map(|s| s.map_or([f64::NAN; 2], |s| [s.0, s.1]));
+        for v in [foam::starts(&e) - 2.0 * wall, most].into_iter().chain(spans) {
             o.extend((v as f32).to_le_bytes());
         }
     }

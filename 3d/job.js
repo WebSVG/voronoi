@@ -17,14 +17,14 @@ const shown = (w, h, twin) => SHOWN * Math.max(1, Math.max(w, h) / 125) * (twin 
 /** the bars and the number of cells that this design gets: foam has limits of its own */
 const into = (v, l) => l ? Math.min(l[1], Math.max(l[0], v)) : v;
 export const barOf = (d) => into(Math.max(LEAST, d.gap), OBJECTS[solidOf(d).object]?.bars), countOf = (d) => into(d.count, OBJECTS[solidOf(d).object]?.cells);
-/** how much space there is behind the first net, and how much of it is used: 0 for one net, then a second net, then foam. Less than 1 mm would close when it is printed */
+/** how much space there is behind the first net, and how much of it is used: 0 for one net, then a second net, then foam. Without Auto the core keeps it within its limits. Less than 1 mm would close when it is printed */
 export const room = (d) => { const s = solidOf(d); return s.object === 'flat' || isFoam(s.object) ? 0 : Math.min(60, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall)); };
-export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || isFoam(s.object) || s.net !== 'open' || !s.twin) return 0; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
+export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || isFoam(s.object) || s.net !== 'open' || (!s.twin && s.inside === 'auto')) return 0; if (s.inside !== 'auto') return s.twin; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
 // the cells of a pattern on the strip that goes around, as parts of a full turn and of the height
 const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed }).filter(([x, y]) => x >= 0 && x < W && y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
 const around = (d, what, error) => {
   const s = solidOf(d), o = OBJECTS[s.object], body = bodyOf(s.object, sizesOf(s)), [w, h, form] = body, amount = s.net === 'hollows' ? Math.min(s.puff, s.wall * 0.8) : s.puff, twin = twinOf(d);
-  const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, barOf(d), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || (o.foam ? w / 600 : shown(w, h, twin)), twin];
+  const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, barOf(d), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || (o.foam ? w / 600 : shown(w, h, twin || ['double', 'foam'].includes(s.inside))), twin, s.net === 'open' ? ONE3.inside.indexOf(s.inside) : 0];
   if (d.skin && !o.foam) { const l = cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, countOf(d), d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
   return new Uint8Array(new Float64Array(a).buffer);
 };
@@ -51,13 +51,15 @@ export const pack = (d, what = 'shape', error = 0) => {
   for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => exact ? withArcs(p) : toPoints(p, small ? Math.max(d.w, d.h) / 700 : 0.02))); }
   return new Uint8Array(new Float64Array(a).buffer);
 };
+// the smallest and largest depth for each choice, in steps of 0.1 mm, or null where it can't be made
+const spansOf = (l) => Object.fromEntries(['net', 'double', 'foam'].map((k, i) => { const a = Math.ceil(l[i * 2] * 10 - 1e-3) / 10, b = Math.min(60, Math.floor(l[i * 2 + 1] * 10 + 1e-3) / 10); return [k, a <= b ? [Math.max(0, a), b] : null]; }));
 export const unpack = (bytes) => {
   const b = bytes.byteOffset % 4 ? bytes.slice() : bytes, [kind, n, extra] = new Uint32Array(b.buffer, b.byteOffset, 4), at = b.byteOffset + 16;
   if (kind === 0) throw new Error(new TextDecoder().decode(b.subarray(16, 16 + n)));
   if (kind === 2) return { file: b.slice(16, 16 + n), open: extra };
   if (kind === 3) return { file: b.slice(16, 16 + n), faces: extra, points: new Uint32Array(b.buffer, b.byteOffset, 4)[3] };
   const left = () => b.byteOffset + b.length - from, tris = extra, runs = new Uint32Array(b.buffer, b.byteOffset, 4)[3]; let from = at; const take = (Kind, bytes) => new Kind(b.buffer.slice(from, from += bytes));
-  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), ...(left() % 12 === 4 && { open: take(Uint32Array, 4)[0] }), ...(left() === 12 && { became: ['net', 'double', 'foam'][take(Uint32Array, 4)[0]], foamAt: take(Float32Array, 4)[0], most: take(Float32Array, 4)[0] }) };
+  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), ...([4, 40].includes(left()) && { open: take(Uint32Array, 4)[0] }), ...(left() === 36 && { became: ['net', 'double', 'foam'][take(Uint32Array, 4)[0]], foamAt: take(Float32Array, 4)[0], most: take(Float32Array, 4)[0], spans: spansOf(take(Float32Array, 24)) }) };
 };
 export const isFrame = (part) => part === FRAME;
 
