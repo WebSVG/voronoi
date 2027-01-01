@@ -32,6 +32,24 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/3d/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/classic/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ]
   }
