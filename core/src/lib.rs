@@ -6,6 +6,7 @@
 pub mod earcut;
 pub mod exact;
 pub mod flat;
+pub mod foam;
 pub mod height;
 pub mod job;
 pub mod roll;

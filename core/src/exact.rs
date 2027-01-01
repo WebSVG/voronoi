@@ -234,6 +234,23 @@ pub enum Path {
     Foot(Bend2, f64),
     /// from a place at the edge of a hill to its top
     Ray(P2, Hill),
+    Round(Round),
+}
+/// Part of a circle anywhere: around c, from c + from * r over c + next * r
+#[derive(Clone, Copy)]
+pub struct Round {
+    pub c: P3,
+    pub from: P3,
+    pub next: P3,
+    pub r: f64,
+    /// how far it turns, above 0
+    pub turn: f64,
+}
+impl Round {
+    pub fn at(&self, t: f64) -> P3 {
+        let (s, c) = (self.turn * t).sin_cos();
+        add(add(self.c, self.from, self.r * c), self.next, self.r * s)
+    }
 }
 /// a curve at a depth of the strip
 fn strip(b: Bend2, depth: f64) -> Path {
@@ -250,6 +267,7 @@ impl Path {
             }
             Path::Foot(b, d) => r.foot(on(b, t), *d),
             Path::Ray(p, h) => h.at(r, *p, t),
+            Path::Round(c) => c.at(t),
         }
     }
     /// how fast it goes at t
@@ -324,6 +342,17 @@ pub enum Surface {
     /// From this part of the edge of a hill to its top. w is the share of the way up, and u the share along the edge, which
     /// shrinks to 0 at the top: a triangle
     Hill(Plan, Hill),
+    /// flat, through a place, with two directions for u and w
+    Plane(P3, P3, P3),
+    /// Part of a ball around 0. u and w are on a flat map of it, seen from the place opposite to its middle, where the
+    /// directions are x, y and out to the middle of the part
+    Ball(f64, [P3; 3]),
+}
+pub(crate) fn cross(a: P3, b: P3) -> P3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+pub(crate) fn dot(a: P3, b: P3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 pub struct Face {
     pub on: Surface,
@@ -341,6 +370,8 @@ pub struct Solid {
     /// openings of the net, and windows between them in the double net
     pub openings: usize,
     pub windows: usize,
+    /// faces between two lines are flat
+    pub(crate) flat: bool,
     /// what the next faces belong to
     pub(crate) part: u32,
     near: HashMap<[i64; 3], Vec<u32>>,
@@ -351,7 +382,7 @@ const SAME: f64 = 1e-5;
 
 impl Solid {
     pub(crate) fn new(name: &str, roll: Roll) -> Solid {
-        Solid { name: name.into(), roll, points: vec![], edges: vec![], faces: vec![], openings: 0, windows: 0, part: FRAME, near: HashMap::new(), between: HashMap::new() }
+        Solid { name: name.into(), roll, points: vec![], edges: vec![], faces: vec![], openings: 0, windows: 0, flat: false, part: FRAME, near: HashMap::new(), between: HashMap::new() }
     }
     fn point(&mut self, p: P3) -> u32 {
         let k = p.map(|v| (v * 1e3).round() as i64);
@@ -758,12 +789,26 @@ pub struct Found {
     pub points: usize,
 }
 impl Surface {
+    /// where a place lies in the numbers of the surface, for those that can tell it from the place alone
+    fn chart(&self, p: P3) -> Option<P2> {
+        match self {
+            Surface::High(_) => Some([p[0], p[1]]),
+            Surface::Plane(o, x, y) => Some([x, y].map(|d| dot(add(p, *o, -1.0), *d))),
+            Surface::Ball(r, [x, y, z]) => Some([x, y].map(|d| 2.0 * r * dot(p, *d) / (r + dot(p, *z)))),
+            _ => None,
+        }
+    }
     pub(crate) fn at(&self, r: &Roll, [u, w]: P2) -> P3 {
         match self {
             Surface::Turned(d) => r.put([u, w], *d),
             Surface::Foot(d) => r.foot([u, w], *d),
             Surface::Ruled(f, g) => mix(f.at(r, u), g.at(r, u), w),
             Surface::High(l) => [u, w, l.at(r, [u, w])],
+            Surface::Plane(o, x, y) => add(add(*o, *x, u), *y, w),
+            Surface::Ball(r, [x, y, z]) => {
+                let q = (u * u + w * w) / (4.0 * r * r);
+                add(add(z.map(|v| v * r * (1.0 - q) / (1.0 + q)), *x, u / (1.0 + q)), *y, w / (1.0 + q))
+            }
             Surface::Hill(p, h) => h.at(r, p.at(if w < 1.0 { u / (1.0 - w) } else { 0.0 }), w),
         }
     }
@@ -773,6 +818,7 @@ impl Surface {
         match self {
             Surface::High(l) if l.net == 0 => unit([-l.dx, -l.dy, 1.0]),
             Surface::Foot(_) => [u.cos(), u.sin(), 0.0],
+            Surface::Ball(..) => unit(self.at(r, [u, w])),
             Surface::Turned(d) => {
                 let (a, b) = (r.side(w - e, *d), r.side(w + e, *d));
                 unit([u.cos() * (b[0] - a[0]), u.sin() * (b[0] - a[0]), a[1] - b[1]])
@@ -841,20 +887,15 @@ impl Solid {
             (0..n - 1).map(move |k| {
                 let (t, i) = if u.ahead { c[k] } else { c[n - 1 - k] };
                 let p = points[i as usize];
-                (if let Surface::High(_) = f.on { [p[0], p[1]] } else { on(&u.flat, if u.ahead { t } else { 1.0 - t }) }, i)
+                (f.on.chart(p).unwrap_or_else(|| on(&u.flat, if u.ahead { t } else { 1.0 - t })), i)
             })
         }).collect()).collect()
     }
     /// whether the surface itself faces the same way as the face on it
     pub fn same(&self, f: &Face) -> bool {
-        let cuts: Vec<(f64, u32)> = (0..3).map(|k| (k as f64 / 2.0, 0)).collect();
-        let l: Vec<P2> = f.rings[0].iter().flat_map(|u| cuts[..2].iter().map(move |&(t, _)| {
-            if let Surface::High(_) = f.on {
-                let p = self.edges[u.edge].path.at(&self.roll, if u.ahead { t } else { 1.0 - t });
-                [p[0], p[1]]
-            } else {
-                on(&u.flat, t)
-            }
+        // arcs can turn far, so some places between the corners count too
+        let l: Vec<P2> = f.rings[0].iter().flat_map(|u| (0..8).map(move |t| t as f64 / 8.0).map(|t| {
+            f.on.chart(self.edges[u.edge].path.at(&self.roll, if u.ahead { t } else { 1.0 - t })).unwrap_or_else(|| on(&u.flat, t))
         })).collect();
         (0..l.len()).map(|i| (l[i], l[(i + 1) % l.len()])).map(|(a, b)| a[0] * b[1] - a[1] * b[0]).sum::<f64>() > 0.0
     }
@@ -886,7 +927,7 @@ impl Solid {
             (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]).abs()
         };
         flip(&mut tri, &at, &edge);
-        if !matches!(f.on, Surface::High(l) if l.net == 0) {
+        if !matches!(f.on, Surface::High(Lift { net: 0, .. }) | Surface::Plane(..)) {
             for round in 0..20 {
                 let mut mid: Pairs<Option<u32>> = Pairs::default();
                 let mut some = false;

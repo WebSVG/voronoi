@@ -3,7 +3,7 @@
 //! Lines, circles, planes and cylinders are written as such. Every other curve is a smooth cubic spline through its
 //! formula, in as many pieces as it takes to stay within `CLOSE`.
 
-use crate::exact::{steps, pieces, radius_path, Ground, Hill, Lift, Path, Plan, Solid, Surface};
+use crate::exact::{cross, steps, pieces, radius_path, Ground, Hill, Lift, Path, Plan, Solid, Surface};
 use std::{collections::HashMap, fmt::Write};
 
 type P3 = [f64; 3];
@@ -173,6 +173,10 @@ impl Out {
                 let (a, v) = (self.point(*a), self.once(format!("VECTOR('',#{d},1.)")));
                 self.add(format!("LINE('',#{a},#{v})"))
             }
+            Path::Round(r) => {
+                let c = self.axis(r.c, cross(r.from, r.next), r.from);
+                self.add(format!("CIRCLE('',#{c},{})", num(r.r, 6)))
+            }
             Path::Ray(p, h) if level(h).is_some() => {
                 let z = level(h).unwrap();
                 let c = [[p[0], p[1], z], [p[0], p[1], z + h.high], [h.top[0], h.top[1], z + h.high]].map(|p| self.point(p));
@@ -202,11 +206,11 @@ impl Solid {
     pub fn step(&self) -> Vec<u8> {
         let mut o = Out::default();
         // the two curves of a ruled face get the same number of pieces
-        let mut cuts: Vec<Vec<f64>> = self.edges.iter().map(|e| if e.path.circle().is_some() || matches!(&e.path, Path::Ray(_, h) if level(h).is_some()) { vec![] } else { pieces(&[&e.path], &self.roll, CLOSE) }).collect();
+        let mut cuts: Vec<Vec<f64>> = self.edges.iter().map(|e| if e.path.circle().is_some() || matches!(e.path, Path::Round(_)) || matches!(&e.path, Path::Ray(_, h) if level(h).is_some()) { vec![] } else { pieces(&[&e.path], &self.roll, CLOSE) }).collect();
         let mut ruled = HashMap::new();
         for (i, f) in self.faces.iter().enumerate() {
             if let Surface::Ruled(a, b) = &f.on {
-                if self.upright(a, b) {
+                if self.upright(a, b) || matches!(a, Path::Round(_)) || self.flat {
                     continue;
                 }
                 let k = pieces(&[a, b], &self.roll, CLOSE);
@@ -275,6 +279,24 @@ impl Solid {
                         i
                     }
                 },
+                Surface::Plane(p, x, y) => o.plane(*p, cross(*x, *y), *x),
+                // the middle of the part lies on the equator, so that it stays away from the poles and the seam
+                Surface::Ball(r, [x, _, z]) => { let a = o.axis([0.0; 3], *x, *z); o.once(format!("SPHERICAL_SURFACE('',#{a},{})", num(*r, 6))) }
+                // between two circles: flat, a cylinder or a cone
+                Surface::Ruled(Path::Round(a), Path::Round(b)) => {
+                    let (d, up) = (f.on.faces(&self.roll, [0.5, 0.5]), sub(b.c, a.c));
+                    let far = up[0].hypot(up[1]).hypot(up[2]);
+                    if far < 1e-7 {
+                        o.plane(a.at(0.0), d, a.from)
+                    } else {
+                        let p = sub(a.at(0.5), a.c);
+                        flip = d[0] * p[0] + d[1] * p[1] + d[2] * p[2] < 0.0;
+                        // a cone gets wider along its axis
+                        let (wide, up) = if b.r < a.r { (a.r - b.r, up.map(|v| -v)) } else { (b.r - a.r, up) };
+                        let x = o.axis(a.c, up, a.from);
+                        if wide < 1e-7 { o.once(format!("CYLINDRICAL_SURFACE('',#{x},{})", num(a.r, 6))) } else { o.once(format!("CONICAL_SURFACE('',#{x},{},{})", num(a.r, 6), num((wide / far).atan(), 9))) }
+                    }
+                }
                 Surface::Ruled(a, b) if self.upright(a, b) => {
                     let d = f.on.faces(&self.roll, [0.5, 0.5]);
                     if let Path::On(Plan::Arc(c, r, ..), _) = a {
@@ -287,6 +309,8 @@ impl Solid {
                         o.plane(a.at(&self.roll, 0.0), d, [0.0, 0.0, 1.0])
                     }
                 }
+                // the two lines of a window in foam go the same way
+                Surface::Ruled(a @ Path::Line(..), Path::Line(..)) if self.flat => o.plane(a.at(&self.roll, 0.0), f.on.faces(&self.roll, [0.5, 0.5]), sub(a.at(&self.roll, 1.0), a.at(&self.roll, 0.0))),
                 Surface::Ruled(a, b) => {
                     let ((a, t), (b, _)) = (o.spline(self, a, &ruled[&i]), o.spline(self, b, &ruled[&i]));
                     let (m, t) = t.split_once(';').unwrap();
