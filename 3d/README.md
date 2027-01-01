@@ -27,7 +27,7 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 
 ## Objects
 
-`solid.object` is `flat`, or the object the cells are rolled around. `../core/src/roll.rs` does this without a grid: the cells live on a strip whose ends meet, and triangles are halved until they are close enough to the true surface. The largest error in mm is part of the job. `../core/src/exact.rs` makes the double net, and the faces and edges for a STEP file, which `step.rs` writes. Both start from the same cells. A new turned object needs an entry in `../app/objects.js`, a form in `profile` of `roll.rs`, and an icon in `main.js`.
+`solid.object` is `flat`, or the object the cells are rolled around. `../core/src/roll.rs` does this without a grid: the cells live on a strip whose ends meet, and triangles are halved until they are close enough to the true surface. The largest error in mm is part of the job. `../core/src/exact.rs` makes the double net, and the faces and edges of every surface for a STEP file, which `step.rs` writes. `flat.rs` does the same for a flat piece, with real arcs. The screen shows the quick triangles of `height.rs` and `roll.rs`, and the files for saving come from the formulas. Both start from the same cells. A new turned object needs an entry in `../app/objects.js`, a form in `profile` of `roll.rs`, and an icon in `main.js`.
 
 ## The menu
 

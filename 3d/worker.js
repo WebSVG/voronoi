@@ -2,7 +2,7 @@
 import { check, edit, colour, frameColour, solidOf, linear } from '../app/design.js';
 import { random } from '../engine/index.js';
 import { pack, unpack, isFrame, wasmCore, rolled } from './job.js';
-import { make3mf, weld } from './three-mf.js';
+import { make3mf, makeStl, weld } from './three-mf.js';
 
 const core = fetch(new URL('core.wasm', import.meta.url)).then((r) => { if (!r.ok) throw new Error('The calculating part could not be loaded'); return r.arrayBuffer(); }).then(wasmCore); core.catch(() => {});
 
@@ -35,8 +35,10 @@ const jobs = {
   async paint({ dark }) { if (!kept) return [{}]; const col = paint(d, kept, dark); return [{ col }, [col.buffer]]; },
   // the files of a design with triangles, and what is in them
   async files({ design, error, dark, title }) {
-    const n = check(design), { file, open } = unpack((await core)(pack(n, 'stl', error))), flat = { ...n, solid: n.solid && { ...n.solid, stand: false } }, { out } = await build(flat, dark, 'shape', error), welded = weld(out.pos), mf = await make3mf(out, title, welded);
-    files = { ...files, stl: file, mf }; return [{ open, points: welded.keep.length, triangles: (file.length - 84) / 50, stl: file.length, mf: mf.length, mesh: out }, all(out)];
+    const n = check(design), lying = { ...n, solid: n.solid && { ...n.solid, stand: false } }; let rough = '', made;
+    try { made = await build(lying, dark, 'shape', error); } catch (e) { rough = e.message; made = await build(lying, dark); made.m.open = unpack((await core)(pack(n, 'stl'))).open; } // no formula for it: the same triangles as on the screen
+    const { m: { open }, out } = made, file = makeStl(out), welded = weld(out.pos), mf = await make3mf(out, title, welded);
+    files = { ...files, stl: file, mf }; return [{ open, rough, points: welded.keep.length, triangles: (file.length - 84) / 50, stl: file.length, mf: mf.length, mesh: out }, all(out)];
   },
   async step({ design }) { const { file, faces, points } = unpack((await core)(pack(check(design), 'step'))); files = { ...files, step: file }; return [{ bytes: file.length, faces, points }]; },
   async file({ kind }) { return [{ file: files[kind].slice() }]; }

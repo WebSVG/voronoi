@@ -14,6 +14,15 @@ const zip = async (files) => {
   const dir = join(list), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, dir.length, true); e.setUint32(16, at, true); return join([...body, dir, new Uint8Array(e.buffer)]);
 };
 /** one number for each place, because a shape has a point twice where it is sharp */
+/** a binary STL file: 80 bytes of text, the number of triangles, then for each its direction and its corners */
+export const makeStl = ({ pos, idx }) => {
+  const n = idx.length / 3, b = new ArrayBuffer(84 + n * 50), v = new DataView(b); v.setUint32(80, n, true);
+  for (let t = 0, at = 84; t < n; t++, at += 50) {
+    const p = [0, 1, 2].map((k) => idx[t * 3 + k] * 3), e = [0, 1, 2].map((k) => pos[p[1] + k] - pos[p[0] + k]), f = [0, 1, 2].map((k) => pos[p[2] + k] - pos[p[0] + k]), q = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...q) || 1;
+    for (let k = 0; k < 3; k++) { v.setFloat32(at + k * 4, q[k] / l, true); for (let c = 0; c < 3; c++) v.setFloat32(at + 12 + c * 12 + k * 4, pos[p[c] + k], true); }
+  }
+  return new Uint8Array(b);
+};
 export const weld = (pos) => { const at = new Map(), of = new Uint32Array(pos.length / 3), keep = []; for (let i = 0; i < of.length; i++) { const k = [0, 1, 2].map((e) => Math.round(pos[i * 3 + e] * 1e4)).join(); let n = at.get(k); if (n === undefined) { n = keep.length; at.set(k, n); keep.push(k); } of[i] = n; } return { of, keep }; };
 const hex = (v) => Math.min(255, Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 51) * 5).toString(16).padStart(2, '0');
 /** pos, idx: points and triangles. col: linear red, green and blue of each point. Returns the bytes */

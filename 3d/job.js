@@ -21,21 +21,31 @@ export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || 
 const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed }).filter(([x, y]) => x >= 0 && x < W && y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
 const around = (d, what, error) => {
   const s = solidOf(d), o = OBJECTS[s.object], body = bodyOf(s.object, sizesOf(s)), [w, h, form] = body, amount = s.net === 'hollows' ? Math.min(s.puff, s.wall * 0.8) : s.puff, twin = twinOf(d);
-  const a = [{ stl: 4, step: 5 }[what] || 3, o.kind, ...form, w, h, o.open ? 1 : 0, Math.max(LEAST, d.gap), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || shown(w, h, twin), twin];
+  const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, Math.max(LEAST, d.gap), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || shown(w, h, twin), twin];
   if (d.skin) { const l = cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, d.count, d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
   return new Uint8Array(new Float64Array(a).buffer);
 };
 
-// d: a design, its relief and form are in d.solid. what: 'shape', 'stl', 'step' (an open net only), or 'small' for a picture of the size of a stamp, with fewer triangles
-// error: the largest error in mm of the triangles, only for an object so far. 0: what is good to look at
+// d: a design, its relief and form are in d.solid. what: 'shape', 'stl', 'step', or 'small' for a picture of the size of a stamp, with fewer triangles
+// error: the largest error in mm of the triangles, which then come from the same formulas as STEP. 0: what is good to look at
+// the corners of a path, each with the arc to the next one: the tangent of a quarter of its turn, never more than half a turn
+const withArcs = (cmds) => {
+  const out = [];
+  for (const c of cmds) {
+    if (c[0] === 'A') { const [, , cx, cy, turn] = c, at = out.at(-1); if (Math.abs(turn) > Math.PI) { const [x, y] = [at[0] - cx, at[1] - cy], s = Math.sin(turn / 2), k = Math.cos(turn / 2); at[2] = Math.tan(turn / 8); out.push([cx + x * k - y * s, cy + x * s + y * k, Math.tan(turn / 8)]); } else at[2] = Math.tan(turn / 4); }
+    out.push([...c.slice(-2), 0]);
+  }
+  const [a, b] = [out[0], out.at(-1)]; if (out.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-7) out.pop();
+  return out;
+};
 export const pack = (d, what = 'shape', error = 0) => {
   if (rolled(d)) return around(d, what, error);
-  const small = what === 'small', o = solidOf(d), out = work(solid(d)), no = (k) => ONE3[k].indexOf(o[k]);
-  const a = [what === 'stl' ? 2 : 1, no('look'), o.floor, o.amounts[o.look] ?? AMOUNT[o.look], o.lift, no('high'), o.seed, d.w, d.h, o.climb, o.mixed, no('tilt'), no('form'), o.bent, o.across ? 1 : 0, o.edge, small ? 20 : 60];
-  const rings = (l) => { a.push(l.length); for (const r of l) { a.push(r.length); for (const p of r) a.push(p[0], p[1]); } };
+  const small = what === 'small', exact = what === 'step' || error > 0, o = solidOf(d), out = work(solid(d)), no = (k) => ONE3[k].indexOf(o[k]);
+  const a = [what === 'step' ? 6 : error ? (what === 'stl' ? 10 : 9) : what === 'stl' ? 2 : 1, no('look'), o.floor, o.amounts[o.look] ?? AMOUNT[o.look], o.lift, no('high'), o.seed, d.w, d.h, o.climb, o.mixed, no('tilt'), no('form'), o.bent, o.across ? 1 : 0, o.edge, error || (small ? 20 : 60)];
+  const rings = (l) => { a.push(l.length); for (const r of l) { a.push(r.length); for (const p of r) a.push(...p); } };
   rings(o.edge ? inset(region(d), solid(d).rim / 2) : []); // the raised rim ends halfway between the outline and the cells
   rings(out.region); a.push(out.cells.length);
-  for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => toPoints(p, small ? Math.max(d.w, d.h) / 700 : 0.02))); }
+  for (const c of out.cells) { a.push(c.i); rings(c.paths.map((p) => exact ? withArcs(p) : toPoints(p, small ? Math.max(d.w, d.h) / 700 : 0.02))); }
   return new Uint8Array(new Float64Array(a).buffer);
 };
 export const unpack = (bytes) => {
@@ -44,7 +54,7 @@ export const unpack = (bytes) => {
   if (kind === 2) return { file: b.slice(16, 16 + n), open: extra };
   if (kind === 3) return { file: b.slice(16, 16 + n), faces: extra, points: new Uint32Array(b.buffer, b.byteOffset, 4)[3] };
   const tris = extra, runs = new Uint32Array(b.buffer, b.byteOffset, 4)[3]; let from = at; const take = (Kind, bytes) => new Kind(b.buffer.slice(from, from += bytes));
-  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8) };
+  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), ...(from < b.byteOffset + b.length && { open: take(Uint32Array, 4)[0] }) };
 };
 export const isFrame = (part) => part === FRAME;
 

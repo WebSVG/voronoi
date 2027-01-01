@@ -156,8 +156,7 @@ const fileName = (d, end) => { const s = solidOf(d), m = rolled(d) && sizesOf(s)
 const give = (name, blob) => { const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
 let writer = null;
 const exporter = makeExport({
-  design: () => d, exact: rolled, cells: (d) => rolled(d) ? d.count : d.pts.length, own: (d) => new Blob([toFile(d)]).size,
-  step: (d) => rolled(d) ? solidOf(d).net === 'open' ? '' : 'Only for the open net and the double net so far.' : 'Not yet for a flat piece. For a flat vector drawing, save an SVG or DXF in 2D.',
+  design: () => d, cells: (d) => rolled(d) ? d.count : d.pts.length, own: (d) => new Blob([toFile(d)]).size,
   ask: (job, more) => (writer ||= hire()).ask(job, { ...more, dark: dark(), title: fileName(more.design, '').slice(0, -1) }),
   snap: (mesh, style, from) => snap({ ...mesh, pos: mesh.pos.slice(), nor: mesh.nor.slice(), idx: mesh.idx.slice(), col: mesh.col.slice() }, from, style),
   save: async (kind, x) => {

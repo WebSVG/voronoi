@@ -2,21 +2,22 @@
 //!
 //! The numbers of the choices are their places in the lists of `ONE3` in app/design.js.
 //!
-//! In, all as f64: what (1 shape, 2 STL file, 6 STEP file), look, floor, amount, lift, highest, seed, w, h,
+//! In, all as f64: what (1 shape, 2 STL file, 6 STEP file, 9 exact shape, 10 exact STL file), look, floor, amount, lift, highest, seed, w, h,
 //! rise, mixed, tilt, bend, bent, across, wall, how fine (curves are cut into that many steps over the
 //! whole piece: 60, or fewer for a small picture), then the rings where the raised rim ends,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
-//! then how many cells, and for each cell its number and its rings in the same way. For a STEP file each point of a cell has
-//! a third number: the tangent of a quarter of the turn on the way to the next point, or 0 for a line.
+//! then how many cells, and for each cell its number and its rings in the same way. For 6, 9 and 10 each point of a cell has
+//! a third number: the tangent of a quarter of the turn on the way to the next point, or 0 for a line. For 9 and 10 the largest
+//! error in mm stands in the place of how fine.
 //!
-//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file), kind, its three numbers, w, height,
+//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file, 7 exact shape, 8 exact STL file), kind, its three numbers, w, height,
 //! no floor, bar, wall, surface, amount, round, largest error,
 //! the space to a second net inside or 0, then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
-//!   u32 corners (3 each), u32 runs (part and number of points)
+//!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 3, STEP file: count bytes, faces, points
 //! - kind 0, a problem: count bytes of text
@@ -56,7 +57,8 @@ fn head(kind: u32, count: usize, extra: usize, room: usize) -> Vec<u8> {
 fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
-    if (3.0..=5.0).contains(&what) {
+    let exact = what == 6.0 || what >= 9.0;
+    if what >= 3.0 && !exact {
         return object(&mut i, what as u32);
     }
     let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, 4 => Look::Hollows, _ => return Err("Unknown look".into()) };
@@ -66,12 +68,13 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let (rise, mixed) = (i.num()?, i.num()?.clamp(0.0, 1.0));
     let tilt = match i.num()? as i32 { 1 => Tilt::Out, 2 => Tilt::In, 3 => Tilt::Right, _ => Tilt::Chance };
     let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Dome, 3 => Bend::Arch, 4 => Bend::Fold, 5 => Bend::Wave, _ => Bend::None };
-    let (bent, across, wall, fine, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.num()?.clamp(8.0, 200.0), i.rings()?);
+    let (bent, across, wall, fine, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.num()?, i.rings()?);
+    let (fine, error) = (if exact { 60.0 } else { fine.clamp(8.0, 200.0) }, fine.max(1e-3));
     let region = i.rings()?;
     let mut arcs = vec![];
     let cells = (0..i.count()?).map(|_| {
         let index = i.num()? as u32;
-        if what != 6.0 {
+        if !exact {
             return Ok(Cell { index, rings: i.rings()? });
         }
         let l: Vec<Vec<[f64; 3]>> = (0..i.count()?).map(|_| (0..i.count()?).map(|_| Ok([i.num()?, i.num()?, i.num()?])).collect()).collect::<Result<_, String>>()?;
@@ -82,7 +85,10 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     if what == 6.0 {
         return Ok(step(&flat::solid(&d, &arcs, "voronoi")?));
     }
-    answer(&build(&d)?, what == 2.0)
+    if exact {
+        return answer(&flat::solid(&d, &arcs, "voronoi")?.mesh(error).0, what == 10.0, true);
+    }
+    answer(&build(&d)?, what == 2.0, false)
 }
 fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let kind = i.num()? as u32;
@@ -99,15 +105,17 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     if face != 0 && gap > 0.0 {
         return Err("Only an open net can be a double net".into());
     }
-    if what != 5 && gap == 0.0 {
-        return answer(&roll::build(&job)?.0, what == 4);
+    let stl = what == 4 || what == 8;
+    // the inside of a closed wall is only as exact as asked for in `exact.rs`
+    if what != 5 && gap == 0.0 && (face == 0 || what < 5) {
+        return answer(&roll::build(&job)?.0, stl, what > 5);
     }
     // the same cells as on the screen, now as faces and edges
     let (_, strip, s) = roll::rolled(&job);
     let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
     let solid = exact::solid(&Exact { kind, w, h: tall, form, open, sites, bar, wall, gap, round, face, amount, name: "voronoi".into() })?;
     if what != 5 {
-        return answer(&solid.mesh(error).0, what == 4);
+        return answer(&solid.mesh(error).0, stl, what > 5);
     }
     Ok(step(&solid))
 }
@@ -118,7 +126,7 @@ fn step(s: &exact::Solid) -> Vec<u8> {
     o.extend(f);
     o
 }
-fn answer(m: &Mesh, stl: bool) -> Result<Vec<u8>, String> {
+fn answer(m: &Mesh, stl: bool, count: bool) -> Result<Vec<u8>, String> {
     if stl {
         let (f, open) = (m.stl(), m.open_edges());
         let mut o = head(2, f.len(), open, f.len());
@@ -130,6 +138,9 @@ fn answer(m: &Mesh, stl: bool) -> Result<Vec<u8>, String> {
     m.pos.iter().for_each(|v| o.extend(v.to_le_bytes()));
     o.extend(m.nor.iter().map(|&v| v as u8));
     m.idx.iter().chain(m.runs.iter().flatten()).for_each(|v| o.extend(v.to_le_bytes()));
+    if count {
+        o.extend((m.open_edges() as u32).to_le_bytes());
+    }
     Ok(o)
 }
 pub fn run(job: &[u8]) -> Vec<u8> {
