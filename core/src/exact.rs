@@ -7,13 +7,13 @@
 //! Everything is drawn on a strip: x is the angle around the object, v goes up along its side, so that angles stay as
 //! they are in the flat drawing. The third number of a place on the strip is the depth below the outside, in mm.
 
-use crate::{earcut::earcut, height::{unit, Quick, FRAME}, roll::profile, Mesh};
-use std::{collections::{HashMap, HashSet}, f64::consts::TAU, hash::BuildHasherDefault};
+use crate::{earcut::earcut, flat::Net, height::{middle, unit, Quick, FRAME}, roll::profile, Mesh};
+use std::{collections::{HashMap, HashSet}, f64::consts::{FRAC_PI_2, TAU}, hash::BuildHasherDefault};
 
-type P2 = [f64; 2];
+pub type P2 = [f64; 2];
 type P3 = [f64; 3];
 /// a curve of second order through its first and last point
-type Bend2 = [P2; 3];
+pub type Bend2 = [P2; 3];
 
 /// pairs of points as one number: the usual hash of a map took most of the time here
 fn key(a: u32, b: u32) -> u64 {
@@ -42,9 +42,13 @@ pub struct Exact {
     pub gap: f64,
     /// how round the openings are, 0 to 1
     pub round: f64,
+    /// what is in the cells: 0 nothing, 1 pebbles, 2 a wall behind raised bars, 3 hollows. Only 0 can be a double net
+    pub face: u32,
+    /// how far the pebbles or the bars stand out, or how deep the hollows are
+    pub amount: f64,
     pub name: String,
 }
-fn add(a: P3, b: P3, f: f64) -> P3 {
+pub(crate) fn add(a: P3, b: P3, f: f64) -> P3 {
     [a[0] + b[0] * f, a[1] + b[1] * f, a[2] + b[2] * f]
 }
 /// how far p is from the line through a and b
@@ -56,17 +60,17 @@ fn beside(p: P3, a: P3, b: P3) -> f64 {
 fn mix(a: P3, b: P3, t: f64) -> P3 {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
 }
-fn mix2(a: P2, b: P2, t: f64) -> P2 {
+pub(crate) fn mix2(a: P2, b: P2, t: f64) -> P2 {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 pub(crate) fn far(a: P3, b: P3) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
 }
-fn on(b: &Bend2, t: f64) -> P2 {
+pub(crate) fn on(b: &Bend2, t: f64) -> P2 {
     let (u, w) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t));
     [0, 1].map(|k| b[0][k] * u + b[1][k] * w + b[2][k] * t * t)
 }
-fn straight(a: P2, b: P2) -> Bend2 {
+pub(crate) fn straight(a: P2, b: P2) -> Bend2 {
     [a, mix2(a, b, 0.5), b]
 }
 
@@ -80,12 +84,18 @@ pub struct Roll {
     pub long: f64,
     /// heights at equal steps of the strip, and how much they grow with one step
     z: Vec<P2>,
+    /// for a flat piece there is no strip, but these heights
+    pub nets: Vec<Net>,
 }
 impl Roll {
+    /// not rolled at all
+    pub(crate) fn flat(nets: Vec<Net>) -> Roll {
+        Roll { kind: 0, half: 1.0, tall: 1.0, form: [1.0; 3], base: 0.0, long: 1.0, z: vec![[0.0, 1.0], [1.0, 1.0]], nets }
+    }
     fn new(e: &Exact) -> Roll {
         // the floor is as thick as the wall
         let base = if e.open { 0.0 } else { e.wall.max(1.2) };
-        let mut r = Roll { kind: e.kind, half: e.w / 2.0, tall: e.h, form: e.form, base, long: 0.0, z: vec![] };
+        let mut r = Roll { kind: e.kind, half: e.w / 2.0, tall: e.h, form: e.form, base, long: 0.0, z: vec![], nets: vec![] };
         // a step up the side, seen from the axis, is as large as the same step around: dv = ds / r
         let (m, k) = (4000, 1000);
         let d = (r.tall - base) / m as f64;
@@ -140,33 +150,106 @@ impl Roll {
         let [z, r] = self.side(v, depth);
         [r * x.cos(), r * x.sin(), z]
     }
-    fn foot(&self, [x, v]: P2) -> P3 {
-        let r = self.rad(self.base);
+    fn foot(&self, [x, v]: P2, depth: f64) -> P3 {
+        let r = self.side(0.0, depth)[1];
         [r * x.cos(), r * x.sin(), self.base + v]
     }
 }
 
-/// A curve in space. All but `Line` are smooth curves on the strip at one or changing depth
+/// A curve on the strip, or on the drawing of a flat piece
+#[derive(Clone, Copy)]
+pub enum Plan {
+    Bend(Bend2),
+    /// part of a circle: middle, radius, where it starts, how far it turns to the left
+    Arc(P2, f64, f64, f64),
+}
+impl Plan {
+    pub fn at(&self, t: f64) -> P2 {
+        match self {
+            Plan::Bend(b) => on(b, t),
+            Plan::Arc(c, r, a, turn) => [c[0] + r * (a + turn * t).cos(), c[1] + r * (a + turn * t).sin()],
+        }
+    }
+}
+/// Heights above a drawing: z + x * dx + y * dy, and on top of it the heights of a net, by its number from 1 on
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lift {
+    pub z: f64,
+    pub dx: f64,
+    pub dy: f64,
+    pub net: usize,
+}
+impl Lift {
+    pub fn level(z: f64) -> Lift {
+        Lift { z, dx: 0.0, dy: 0.0, net: 0 }
+    }
+    pub fn is_level(&self) -> bool {
+        self.net == 0 && self.is_straight()
+    }
+    /// not slanted by itself
+    pub fn is_straight(&self) -> bool {
+        self.dx == 0.0 && self.dy == 0.0
+    }
+    pub fn at(&self, r: &Roll, p: P2) -> f64 {
+        self.z + self.dx * p[0] + self.dy * p[1] + if self.net > 0 { r.nets[self.net - 1].at(p) } else { 0.0 }
+    }
+}
+/// what a place on a strip or a drawing stands for
+#[derive(Clone, Copy)]
+pub enum Ground {
+    /// the side of an object, at a depth
+    Strip(f64),
+    High(Lift),
+}
+impl Ground {
+    /// the place in space, moved out by `more`
+    fn put(&self, r: &Roll, p: P2, more: f64) -> P3 {
+        match self {
+            Ground::Strip(d) => r.put(p, d - more),
+            Ground::High(l) => [p[0], p[1], l.at(r, p) + more],
+        }
+    }
+}
+/// A smooth hill, or a hollow if `high` is below 0. From each place of its edge a quarter of an ellipse goes to the top
+#[derive(Clone, Copy)]
+pub struct Hill {
+    pub top: P2,
+    pub high: f64,
+    pub on: Ground,
+}
+impl Hill {
+    pub(crate) fn at(&self, r: &Roll, edge: P2, t: f64) -> P3 {
+        let (s, c) = (t * FRAC_PI_2).sin_cos();
+        self.on.put(r, mix2(self.top, edge, c), self.high * s)
+    }
+}
+/// a curve in space
 #[derive(Clone)]
 pub enum Path {
     Line(P3, P3),
-    /// on the strip at one depth
-    Strip(Bend2, f64),
+    On(Plan, Ground),
     /// on the side of an opening: along the strip between two places, and into the depth
     Side(P2, P2, Bend2),
-    /// around the foot
-    Foot(Bend2),
+    /// around the foot, at a depth
+    Foot(Bend2, f64),
+    /// from a place at the edge of a hill to its top
+    Ray(P2, Hill),
+}
+/// a curve at a depth of the strip
+fn strip(b: Bend2, depth: f64) -> Path {
+    Path::On(Plan::Bend(b), Ground::Strip(depth))
 }
 impl Path {
     pub fn at(&self, r: &Roll, t: f64) -> P3 {
         match self {
             Path::Line(a, b) => mix(*a, *b, t),
-            Path::Strip(b, d) => r.put(on(b, t), *d),
+            Path::On(p, g) => g.put(r, p.at(t), 0.0),
             Path::Side(a, b, q) => {
                 let [s, d] = on(q, t);
                 r.put(mix2(*a, *b, s), d)
             }
-            Path::Foot(b) => r.foot(on(b, t)),
+            Path::Foot(b, d) => r.foot(on(b, t), *d),
+            Path::Ray(p, h) => h.at(r, *p, t),
         }
     }
     /// how fast it goes at t
@@ -174,27 +257,32 @@ impl Path {
         let e = 1e-4;
         add(self.at(r, t + e), self.at(r, t - e), -1.0).map(|v| v / 2.0 / e)
     }
-    /// part of a level circle
-    pub fn level(&self) -> bool {
-        matches!(self, Path::Strip(b, _) | Path::Foot(b) if b[0][1] == b[2][1] && b[0][1] == b[1][1])
-    }
-    /// how far a smooth cubic piece from t0 to t1 is off
-    fn off(&self, r: &Roll, t0: f64, t1: f64) -> f64 {
-        let (d, [a, b], [u, w]) = (t1 - t0, [t0, t1].map(|t| self.at(r, t)), [t0, t1].map(|t| self.speed(r, t)));
-        [0.25, 0.5, 0.75].iter().map(|&t: &f64| {
-            let (t2, t3) = (t * t, t * t * t);
-            let c = [0, 1, 2].map(|e| a[e] * (2.0 * t3 - 3.0 * t2 + 1.0) + u[e] * d * (t3 - 2.0 * t2 + t) + b[e] * (3.0 * t2 - 2.0 * t3) + w[e] * d * (t3 - t2));
-            far(c, self.at(r, t0 + d * t))
-        }).fold(0.0, f64::max)
+    /// the middle of the level circle that it is a part of
+    pub fn circle(&self) -> Option<P2> {
+        match self {
+            Path::On(Plan::Bend(b), Ground::Strip(_)) | Path::Foot(b, _) if b[0][1] == b[2][1] && b[0][1] == b[1][1] => Some([0.0; 2]),
+            Path::On(Plan::Arc(c, ..), Ground::High(l)) if l.is_level() => Some(*c),
+            _ => None,
+        }
     }
 }
+/// how far a smooth cubic piece of a curve from t0 to t1 is off
+fn off(at: &dyn Fn(f64) -> P3, t0: f64, t1: f64) -> f64 {
+    let speed = |t: f64| add(at(t + 1e-4), at(t - 1e-4), -1.0).map(|v| v / 2e-4);
+    let (d, [a, b], [u, w]) = (t1 - t0, [t0, t1].map(at), [t0, t1].map(speed));
+    [0.25, 0.5, 0.75].iter().map(|&t: &f64| {
+        let (t2, t3) = (t * t, t * t * t);
+        let c = [0, 1, 2].map(|e| a[e] * (2.0 * t3 - 3.0 * t2 + 1.0) + u[e] * d * (t3 - 2.0 * t2 + t) + b[e] * (3.0 * t2 - 2.0 * t3) + w[e] * d * (t3 - t2));
+        far(c, at(t0 + d * t))
+    }).fold(0.0, f64::max)
+}
 /// where to cut these curves, all at the same places, so that smooth cubic pieces stay within `most` mm
-pub fn pieces(l: &[&Path], r: &Roll, most: f64) -> Vec<f64> {
+pub fn steps(l: &[&dyn Fn(f64) -> P3], most: f64) -> Vec<f64> {
     let mut out = vec![0.0];
     let mut todo = vec![1.0];
     while let Some(&b) = todo.last() {
         let a = out[out.len() - 1];
-        if b - a > 1e-3 && l.iter().any(|p| !matches!(p, Path::Line(..)) && p.off(r, a, b) > most) {
+        if b - a > 1e-3 && l.iter().any(|p| off(p, a, b) > most) {
             todo.push((a + b) / 2.0);
         } else {
             out.push(b);
@@ -203,9 +291,13 @@ pub fn pieces(l: &[&Path], r: &Roll, most: f64) -> Vec<f64> {
     }
     out
 }
+pub fn pieces(l: &[&Path], r: &Roll, most: f64) -> Vec<f64> {
+    let l: Vec<_> = l.iter().filter(|p| !matches!(p, Path::Line(..))).map(|p| move |t: f64| p.at(r, t)).collect();
+    steps(&l.iter().map(|f| f as &dyn Fn(f64) -> P3).collect::<Vec<_>>(), most)
+}
 /// the side of the object at a depth, from below to above, at the angle 0
 pub(crate) fn radius_path(r: &Roll, depth: f64) -> Path {
-    Path::Strip(straight([0.0, 0.0], [0.0, r.long]), depth)
+    strip(straight([0.0, 0.0], [0.0, r.long]), depth)
 }
 pub struct Edge {
     pub a: u32,
@@ -223,17 +315,22 @@ pub struct Use {
 pub enum Surface {
     /// the side of the object at a depth. u is the angle, w the place up the strip
     Turned(f64),
-    /// the foot below the strip
-    Foot,
+    /// the foot below the strip, at a depth
+    Foot(f64),
     /// straight lines from one curve to the other
     Ruled(Path, Path),
-    /// level, at a height. Here u and w are x and y
-    Level(f64),
+    /// heights above the drawing. Here u and w are x and y
+    High(Lift),
+    /// From this part of the edge of a hill to its top. w is the share of the way up, and u the share along the edge, which
+    /// shrinks to 0 at the top: a triangle
+    Hill(Plan, Hill),
 }
 pub struct Face {
     pub on: Surface,
     /// The outer ring first. Seen from outside the solid it turns left, and holes turn right
     pub rings: Vec<Vec<Use>>,
+    /// the cell it belongs to, or `FRAME`
+    pub part: u32,
 }
 pub struct Solid {
     pub name: String,
@@ -244,6 +341,8 @@ pub struct Solid {
     /// openings of the net, and windows between them in the double net
     pub openings: usize,
     pub windows: usize,
+    /// what the next faces belong to
+    pub(crate) part: u32,
     near: HashMap<[i64; 3], Vec<u32>>,
     between: HashMap<(u32, u32), Vec<usize>>,
 }
@@ -251,6 +350,9 @@ pub struct Solid {
 const SAME: f64 = 1e-5;
 
 impl Solid {
+    pub(crate) fn new(name: &str, roll: Roll) -> Solid {
+        Solid { name: name.into(), roll, points: vec![], edges: vec![], faces: vec![], openings: 0, windows: 0, part: FRAME, near: HashMap::new(), between: HashMap::new() }
+    }
     fn point(&mut self, p: P3) -> u32 {
         let k = p.map(|v| (v * 1e3).round() as i64);
         for n in 0..27 {
@@ -266,7 +368,7 @@ impl Solid {
         i
     }
     /// The edge along a path, new or known from a neighbour. None if both ends are the same place
-    fn edge(&mut self, path: Path, back: bool, flat: Bend2) -> Option<Use> {
+    pub(crate) fn edge(&mut self, path: Path, back: bool, flat: Bend2) -> Option<Use> {
         let [p, mid, q] = [0.0, 0.5, 1.0].map(|t| path.at(&self.roll, t));
         let (a, b) = (self.point(p), self.point(q));
         if a == b {
@@ -290,19 +392,19 @@ impl Solid {
     }
     /// curves that follow each other on the strip, at one depth; `back` walks them the other way round
     fn ring(&mut self, l: &[Bend2], depth: f64, back: bool) -> Vec<Use> {
-        let mut r: Vec<Use> = l.iter().filter_map(|b| self.edge(Path::Strip(*b, depth), back, *b)).collect();
+        let mut r: Vec<Use> = l.iter().filter_map(|b| self.edge(strip(*b, depth), back, *b)).collect();
         if back {
             r.reverse();
         }
         r
     }
-    fn face(&mut self, on: Surface, rings: Vec<Vec<Use>>) {
+    pub(crate) fn face(&mut self, on: Surface, rings: Vec<Vec<Use>>) {
         if rings[0].len() > 1 {
-            self.faces.push(Face { on, rings });
+            self.faces.push(Face { on, rings, part: self.part });
         }
     }
     /// A face of straight lines from the curve f to the curve g, with holes. It looks to the left of f when g is further in
-    fn ruled(&mut self, f: Path, g: Path, holes: Vec<Vec<Use>>) {
+    pub(crate) fn ruled(&mut self, f: Path, g: Path, holes: Vec<Vec<Use>>) {
         let c = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
         let [f0, f1, g0, g1] = [f.at(&self.roll, 0.0), f.at(&self.roll, 1.0), g.at(&self.roll, 0.0), g.at(&self.roll, 1.0)];
         let ring = [
@@ -314,6 +416,22 @@ impl Solid {
         let mut rings = vec![ring.into_iter().flatten().collect()];
         rings.extend(holes);
         self.face(Surface::Ruled(f, g), rings);
+    }
+    /// A hill on a closed edge that turns left seen from outside, one face for each part of it
+    pub(crate) fn hill(&mut self, l: &[Plan], h: Hill) {
+        for p in l {
+            let c = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+            let foot = match (p, h.on) {
+                (Plan::Bend(_), Ground::High(l)) if l.net == 0 => Path::Line(h.at(&self.roll, p.at(0.0), 0.0), h.at(&self.roll, p.at(1.0), 0.0)),
+                _ => Path::On(*p, h.on),
+            };
+            let ring = [
+                self.edge(foot, false, straight(c[0], c[1])),
+                self.edge(Path::Ray(p.at(1.0), h), false, straight(c[1], c[2])),
+                self.edge(Path::Ray(p.at(0.0), h), true, straight(c[0], c[2])),
+            ];
+            self.face(Surface::Hill(*p, h), vec![ring.into_iter().flatten().collect()]);
+        }
     }
     /// edges that don't belong to exactly two faces. 0 means closed
     pub fn open_edges(&self) -> usize {
@@ -462,6 +580,12 @@ impl Opening {
 pub fn solid(e: &Exact) -> Result<Solid, String> {
     let roll = Roll::new(e);
     let twin = e.gap > 0.0;
+    if twin && e.face != 0 {
+        return Err("Only an open net can be a double net".into());
+    }
+    // the bars stand out if they are raised
+    let out = if e.face == 2 { -e.amount.max(0.0) } else { 0.0 };
+    let high = match e.face { 1 => e.amount.max(0.01), 3 => -e.amount.clamp(0.01, e.wall * 0.9), _ => 0.0 };
     let depth = if twin { 2.0 * e.wall + e.gap } else { e.wall };
     let least = (0..=200).map(|i| e.h * i as f64 / 200.0).filter(|&z| z >= roll.base).map(|z| roll.rad(z) - depth * roll.slope(z).hypot(1.0)).fold(f64::MAX, f64::min);
     if least.is_nan() || least < 1.0 {
@@ -479,7 +603,7 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
     join(&mut all, &roll);
     let holes: Vec<Opening> = all.iter().zip(&rad).map(|([a, b], r)| if a.len() > 2 && b.len() > 2 && area(b) * r * r > 1.0 { Opening::new(b, k) } else { Opening::default() }).collect();
 
-    let mut s = Solid { name: e.name.clone(), roll, points: vec![], edges: vec![], faces: vec![], openings: 0, windows: 0, near: HashMap::new(), between: HashMap::new() };
+    let mut s = Solid::new(&e.name, roll);
     let (mut top, mut low) = (vec![], vec![]);
     for ([a, _], hole) in all.iter().zip(&holes) {
         if a.len() < 3 {
@@ -501,9 +625,9 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
             }
         }
         let inner: Vec<Bend2> = hole.curves.iter().map(|c| c.0).collect();
-        for (d, back) in [(0.0, false), (depth, true)] {
+        for (d, back) in [(out, false), (depth, true)] {
             let mut rings = vec![s.ring(&sides, d, back)];
-            if !inner.is_empty() {
+            if !inner.is_empty() && !(back && e.face != 0) {
                 rings.push(s.ring(&inner, d, !back));
             }
             s.face(Surface::Turned(d), rings);
@@ -516,10 +640,28 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
     if twin {
         windows(&mut s, e, &holes, &mut cuts);
     }
+    if e.face != 0 {
+        // the inside stays closed, and something is in each opening
+        for (i, (hole, [_, b])) in holes.iter().zip(&all).enumerate().filter(|h| !h.1.0.curves.is_empty()) {
+            let l: Vec<Bend2> = hole.curves.iter().map(|c| c.0).collect();
+            if e.face == 2 {
+                l.iter().for_each(|b| s.ruled(strip(*b, out), strip(*b, 0.0), vec![]));
+                s.part = i as u32;
+                let ring = s.ring(&l, 0.0, false);
+                s.face(Surface::Turned(0.0), vec![ring]);
+            } else {
+                s.part = i as u32;
+                let top = middle(&b.iter().map(|c| c.0).collect::<Vec<_>>());
+                s.hill(&l.iter().map(|b| Plan::Bend(*b)).collect::<Vec<_>>(), Hill { top, high, on: Ground::Strip(0.0) });
+            }
+            s.part = FRAME;
+        }
+        cuts.clear();
+    }
     for (h, c) in holes.iter().zip(cuts) {
         for ((b, _), ring) in h.curves.iter().zip(c) {
             let holes = if ring.is_empty() { vec![] } else { vec![ring] };
-            s.ruled(Path::Strip(*b, 0.0), Path::Strip(*b, depth), holes);
+            s.ruled(strip(*b, 0.0), strip(*b, depth), holes);
         }
     }
 
@@ -530,25 +672,25 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
     });
     order(&mut top, false); // at the top, the sides of the cells run backwards around the object
     order(&mut low, true);
-    let rings = vec![s.ring(&top, 0.0, true), s.ring(&top, depth, false)];
-    s.face(Surface::Level(e.h), rings);
+    let rings = vec![s.ring(&top, out, true), s.ring(&top, depth, false)];
+    s.face(Surface::High(Lift::level(e.h)), rings);
     if e.open {
-        let rings = vec![s.ring(&low, 0.0, true), s.ring(&low, depth, false)];
-        s.face(Surface::Level(0.0), rings);
+        let rings = vec![s.ring(&low, out, true), s.ring(&low, depth, false)];
+        s.face(Surface::High(Lift::level(0.0)), rings);
     } else {
         let base = s.roll.base;
         let rings = vec![s.ring(&low, depth, false)];
-        s.face(Surface::Level(base), rings);
+        s.face(Surface::High(Lift::level(base)), rings);
         let down = |b: &Bend2| b.map(|p| [p[0], -base]);
         for b in &low {
             let d = down(b);
-            let [p, q, p0, q0] = [s.roll.put(b[0], 0.0), s.roll.put(b[2], 0.0), s.roll.foot(d[0]), s.roll.foot(d[2])];
-            let ring = [s.edge(Path::Foot(d), false, d), s.line(q0, q, straight(d[2], b[2])), s.edge(Path::Strip(*b, 0.0), true, *b), s.line(p, p0, straight(b[0], d[0]))];
-            s.face(Surface::Foot, vec![ring.into_iter().flatten().collect()]);
+            let [p, q, p0, q0] = [s.roll.put(b[0], out), s.roll.put(b[2], out), s.roll.foot(d[0], out), s.roll.foot(d[2], out)];
+            let ring = [s.edge(Path::Foot(d, out), false, d), s.line(q0, q, straight(d[2], b[2])), s.edge(strip(*b, out), true, *b), s.line(p, p0, straight(b[0], d[0]))];
+            s.face(Surface::Foot(out), vec![ring.into_iter().flatten().collect()]);
         }
-        let mut ring: Vec<Use> = low.iter().filter_map(|b| { let d = down(b); s.edge(Path::Foot(d), true, d) }).collect();
+        let mut ring: Vec<Use> = low.iter().filter_map(|b| { let d = down(b); s.edge(Path::Foot(d, out), true, d) }).collect();
         ring.reverse();
-        s.face(Surface::Level(0.0), vec![ring]);
+        s.face(Surface::High(Lift::level(0.0)), vec![ring]);
     }
     match s.open_edges() {
         0 => Ok(s),
@@ -616,25 +758,28 @@ pub struct Found {
     pub points: usize,
 }
 impl Surface {
-    fn at(&self, r: &Roll, [u, w]: P2) -> P3 {
+    pub(crate) fn at(&self, r: &Roll, [u, w]: P2) -> P3 {
         match self {
             Surface::Turned(d) => r.put([u, w], *d),
-            Surface::Foot => r.foot([u, w]),
+            Surface::Foot(d) => r.foot([u, w], *d),
             Surface::Ruled(f, g) => mix(f.at(r, u), g.at(r, u), w),
-            Surface::Level(z) => [u, w, *z],
+            Surface::High(l) => [u, w, l.at(r, [u, w])],
+            Surface::Hill(p, h) => h.at(r, p.at(if w < 1.0 { u / (1.0 - w) } else { 0.0 }), w),
         }
     }
     /// the direction it faces, when u goes right and w goes up
-    fn faces(&self, r: &Roll, [u, w]: P2) -> P3 {
+    pub(crate) fn faces(&self, r: &Roll, [u, w]: P2) -> P3 {
         let e = 1e-4;
         match self {
-            Surface::Level(_) => [0.0, 0.0, 1.0],
-            Surface::Foot => [u.cos(), u.sin(), 0.0],
+            Surface::High(l) if l.net == 0 => unit([-l.dx, -l.dy, 1.0]),
+            Surface::Foot(_) => [u.cos(), u.sin(), 0.0],
             Surface::Turned(d) => {
                 let (a, b) = (r.side(w - e, *d), r.side(w + e, *d));
                 unit([u.cos() * (b[0] - a[0]), u.sin() * (b[0] - a[0]), a[1] - b[1]])
             }
             _ => {
+                // all lines of a hill meet at its top, so the direction there comes from just below
+                let (u, w) = if let (Surface::Hill(..), true) = (self, w > 0.995) { (if w < 1.0 { u / (1.0 - w) } else { 0.5 } * 0.005, 0.995) } else { (u, w) };
                 let d = |a: P2, b: P2| add(self.at(r, a), self.at(r, b), -1.0);
                 let (a, b) = (d([u + e, w], [u - e, w]), d([u, w + e], [u, w - e]));
                 unit([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
@@ -645,7 +790,8 @@ impl Surface {
     fn shape(&self, r: &Roll) -> f64 {
         match self {
             Surface::Ruled(f, g) => far(f.at(r, 0.0), f.at(r, 1.0)) / far(f.at(r, 0.0), g.at(r, 0.0)).max(1e-9),
-            Surface::Foot => r.rad(r.base),
+            Surface::Foot(d) => r.side(0.0, *d)[1],
+            Surface::Hill(p, h) => far(h.at(r, p.at(0.0), 0.0), h.at(r, p.at(1.0), 0.0)) / far(h.at(r, p.at(0.0), 0.0), h.at(r, h.top, 1.0)).max(1e-9),
             _ => 1.0,
         }
     }
@@ -679,7 +825,10 @@ impl Solid {
             l
         }).collect();
         let mut m = Mesh::default();
-        for f in &self.faces {
+        // the points of one part have to follow each other
+        let mut faces: Vec<&Face> = self.faces.iter().collect();
+        faces.sort_by_key(|f| f.part);
+        for f in faces {
             self.fill(f, &cuts, most, &mut points, &mut m, &mut worst);
         }
         (m, Found { error: worst, points: points.len() })
@@ -692,7 +841,7 @@ impl Solid {
             (0..n - 1).map(move |k| {
                 let (t, i) = if u.ahead { c[k] } else { c[n - 1 - k] };
                 let p = points[i as usize];
-                (if let Surface::Level(_) = f.on { [p[0], p[1]] } else { on(&u.flat, if u.ahead { t } else { 1.0 - t }) }, i)
+                (if let Surface::High(_) = f.on { [p[0], p[1]] } else { on(&u.flat, if u.ahead { t } else { 1.0 - t }) }, i)
             })
         }).collect()).collect()
     }
@@ -700,7 +849,7 @@ impl Solid {
     pub fn same(&self, f: &Face) -> bool {
         let cuts: Vec<(f64, u32)> = (0..3).map(|k| (k as f64 / 2.0, 0)).collect();
         let l: Vec<P2> = f.rings[0].iter().flat_map(|u| cuts[..2].iter().map(move |&(t, _)| {
-            if let Surface::Level(_) = f.on {
+            if let Surface::High(_) = f.on {
                 let p = self.edges[u.edge].path.at(&self.roll, if u.ahead { t } else { 1.0 - t });
                 [p[0], p[1]]
             } else {
@@ -737,7 +886,7 @@ impl Solid {
             (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]).abs()
         };
         flip(&mut tri, &at, &edge);
-        if !matches!(f.on, Surface::Level(_)) {
+        if !matches!(f.on, Surface::High(l) if l.net == 0) {
             for round in 0..20 {
                 let mut mid: Pairs<Option<u32>> = Pairs::default();
                 let mut some = false;
@@ -801,7 +950,7 @@ impl Solid {
             }
         }
         let turn = if same { 1.0 } else { -1.0 };
-        let first = m.points(FRAME, at.iter().zip(&id).map(|(p, i)| (points[*i as usize], self.faces_at(f, [p[0] / wide, p[1]]).map(|v| v * turn))));
+        let first = m.points(f.part, at.iter().zip(&id).map(|(p, i)| (points[*i as usize], self.faces_at(f, [p[0] / wide, p[1]]).map(|v| v * turn))));
         m.idx.extend(tri.iter().flatten().map(|i| i + first));
     }
     fn roll_at(&self, f: &Face, p: P2) -> P3 {

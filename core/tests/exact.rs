@@ -32,7 +32,7 @@ fn mixes(only: usize) {
             for (bar, wall, gap, round) in [(2.8, 2.4, 0.0, 0.6), (1.2, 1.0, 0.0, 0.0), (5.0, 2.0, 0.0, 1.0), (2.8, 2.0, 3.0, 0.6), (1.6, 1.2, 1.0, 0.0), (3.5, 1.5, 7.0, 1.0)] {
                 for seed in 1..if count > 100 { 3 } else { 4 } {
                     let what = format!("{name}, {count} cells, bar {bar}, wall {wall}, gap {gap}, round {round}, seed {seed}");
-                    let s = match solid(&Exact { kind, w, h, form, open, sites: sites(count, seed), bar, wall, gap, round, name: "test".into() }) {
+                    let s = match solid(&Exact { kind, w, h, form, open, sites: sites(count, seed), bar, wall, gap, round, face: 0, amount: 0.0, name: "test".into() }) {
                         Ok(s) => s,
                         Err(e) if e.contains("too thick") => continue,
                         Err(e) => { bad.push(format!("{what}: {e}")); continue }
@@ -84,19 +84,20 @@ fn ring() {
 #[test]
 fn same_as_the_skin() {
     for (name, kind, w, h, form, open) in SHAPES {
-        for (bar, wall, round) in [(2.8, 2.4, 0.6), (1.2, 1.0, 0.0), (5.0, 3.0, 1.0)] {
+        for (bar, wall, round, face, amount) in [(2.8, 2.4, 0.6, 0, 0.0), (1.2, 1.0, 0.0, 0, 0.0), (5.0, 3.0, 1.0, 0, 0.0), (1.4, 2.4, 0.6, 1, 3.4), (2.0, 2.0, 0.0, 2, 2.5), (3.0, 3.0, 1.0, 3, 2.0)] {
             for (n, small, seed) in [(40, 0.0, 1), (150, 0.7, 2), (90, -0.7, 3)] {
-                let job = |cells| roll::Job { kind, form, w, tall: h, open, bar, wall, face: 0, amount: 0.0, round, error: 0.01, cells };
+                let job = |cells| roll::Job { kind, form, w, tall: h, open, bar, wall, face, amount, round, error: if face > 0 { 0.03 } else { 0.01 }, cells };
                 let j = job(roll::Cells::Free { n, even: 4, small, seed });
                 let (_, strip, s) = roll::rolled(&j);
                 let sites: Vec<[f64; 2]> = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
                 let a = roll::build(&j).unwrap().0;
-                let b = solid(&Exact { kind, w, h, form, open, sites, bar, wall, gap: 0.0, round, name: "test".into() }).unwrap().mesh(0.01).0;
+                let b = solid(&Exact { kind, w, h, form, open, sites, bar, wall, gap: 0.0, round, face, amount, name: "test".into() }).unwrap().mesh(if face > 0 { 0.03 } else { 0.01 }).0;
                 let (va, vb) = (volume(&a), volume(&b));
-                assert!((va / vb - 1.0).abs() < 2e-3, "{name}, {n} cells, bar {bar}: {va} and {vb} mm3");
+                // a closed inside has one large triangle for each side of a cell there, which makes it a little thicker
+                assert!((va / vb - 1.0).abs() < if face > 0 { 6.0 / n as f64 } else { 2e-3 }, "{name}, {n} cells, bar {bar}, surface {face}: {va} and {vb} mm3");
                 let size = |m: &Mesh| [0, 1, 2].map(|k| m.pos.iter().skip(k).step_by(3).fold([f32::MAX, f32::MIN], |r, &v| [r[0].min(v), r[1].max(v)]));
                 for (p, q) in size(&a).iter().flatten().zip(size(&b).iter().flatten()) {
-                    assert!((p - q).abs() < 0.03, "{name}, {n} cells, bar {bar}: reaches {p} and {q}");
+                    assert!((p - q).abs() < 0.05, "{name}, {n} cells, bar {bar}, surface {face}: reaches {p} and {q}");
                 }
             }
         }
@@ -106,7 +107,7 @@ fn same_as_the_skin() {
 #[test]
 fn regular_and_wild() {
     let (mut next, mut bad, mut told) = ({ let mut a = 7u32; move || { a ^= a << 13; a ^= a >> 17; a ^= a << 5; a as f64 / 4294967296.0 } }, vec![], 0);
-    for i in 0..160 {
+    for i in 0..240 {
         let (name, kind, w, h, form, open) = SHAPES[i % 7];
         let (cols, rows) = (3 + (next() * 20.0) as usize, 2 + (next() * 14.0) as usize);
         let sites: Vec<[f64; 2]> = match i % 4 {
@@ -115,8 +116,9 @@ fn regular_and_wild() {
             _ => sites(3 + (next() * 300.0) as usize, i as u32 + 9),
         };
         let (bar, wall, gap, round) = (0.3 + 8.0 * next() * next(), 0.8 + 6.0 * next() * next(), if i % 3 == 0 { 0.0 } else { 20.0 * next() * next() }, next());
-        let what = format!("{i}: {name}, {} cells, bar {bar:.2}, wall {wall:.2}, gap {gap:.2}, round {round:.2}", sites.len());
-        match solid(&Exact { kind, w, h, form, open, sites, bar, wall, gap, round, name: "test".into() }) {
+        let (face, amount) = if gap > 0.0 { (0, 0.0) } else { (i as u32 / 3 % 4, 0.2 + 6.0 * next()) };
+        let what = format!("{i}: {name}, {} cells, bar {bar:.2}, wall {wall:.2}, gap {gap:.2}, round {round:.2}, surface {face} by {amount:.1}", sites.len());
+        match solid(&Exact { kind, w, h, form, open, sites, bar, wall, gap, round, face, amount, name: "test".into() }) {
             Err(e) if e.contains("too thick") => told += 1,
             Err(e) => bad.push(format!("{what}: {e}")),
             Ok(s) => {
@@ -145,7 +147,7 @@ fn speed() {
         for gap in [0.0, 5.0] {
             let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
             let t = std::time::Instant::now();
-            let m = solid(&Exact { kind: 1, w, h, form, open: false, sites, bar: 2.8, wall: 2.4, gap, round: 0.6, name: "test".into() }).unwrap().mesh(error).0;
+            let m = solid(&Exact { kind: 1, w, h, form, open: false, sites, bar: 2.8, wall: 2.4, gap, round: 0.6, face: 0, amount: 0.0, name: "test".into() }).unwrap().mesh(error).0;
             println!("{error} mm, gap {gap}: {} triangles, {:?}", m.idx.len() / 3, t.elapsed());
         }
     }

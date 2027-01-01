@@ -108,7 +108,7 @@ fn chance(i: u32, seed: u32, k: u32) -> f64 {
 }
 
 /// moves the ring to the middle, turns y up, and takes out double points and points on a line
-fn ring(raw: &[P], d: &Design) -> Vec<P> {
+pub(crate) fn ring(raw: &[P], d: &Design) -> Vec<P> {
     let mut r: Vec<P> = Vec::with_capacity(raw.len());
     for p in raw {
         let q = [p[0] - d.w / 2.0, d.h / 2.0 - p[1]];
@@ -141,10 +141,10 @@ fn ring(raw: &[P], d: &Design) -> Vec<P> {
         });
     }
 }
-fn bounds(r: &[P]) -> [f64; 4] {
+pub(crate) fn bounds(r: &[P]) -> [f64; 4] {
     r.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
 }
-fn inside(p: P, r: &[P]) -> bool {
+pub(crate) fn inside(p: P, r: &[P]) -> bool {
     let mut c = false;
     for (k, a) in r.iter().enumerate() {
         let b = r[(k + 1) % r.len()];
@@ -156,42 +156,41 @@ fn inside(p: P, r: &[P]) -> bool {
 }
 /// Sorts rings that don't cross into areas: an outer ring, turning left, with its holes, turning right.
 fn areas(rings: Vec<Vec<P>>) -> Vec<Vec<Vec<P>>> {
-    let rings: Vec<Vec<P>> = rings.into_iter().filter(|r| r.len() > 2).collect();
+    order(&rings).into_iter().map(|a| a.into_iter().map(|(k, back)| {
+        let mut r = rings[k].clone();
+        if back {
+            r.reverse();
+        }
+        r
+    }).collect()).collect()
+}
+/// the same as numbers of the rings, and whether each one has to be turned around
+pub(crate) fn order(rings: &[Vec<P>]) -> Vec<Vec<(usize, bool)>> {
+    let all: Vec<usize> = (0..rings.len()).filter(|&k| rings[k].len() > 2).collect();
     let boxes: Vec<[f64; 4]> = rings.iter().map(|r| bounds(r)).collect();
     let around: Vec<Vec<usize>> = (0..rings.len())
         .map(|k| {
-            let p = rings[k][0];
-            (0..rings.len())
+            let Some(p) = rings[k].first().copied().filter(|_| rings[k].len() > 2) else { return vec![] };
+            all.iter().copied()
                 .filter(|&o| o != k && p[0] >= boxes[o][0] && p[0] <= boxes[o][2] && p[1] >= boxes[o][1] && p[1] <= boxes[o][3] && inside(p, &rings[o]))
                 .collect()
         })
         .collect();
-    let mut out: Vec<Vec<Vec<P>>> = vec![];
+    let mut out: Vec<Vec<(usize, bool)>> = vec![];
     let mut place = vec![usize::MAX; rings.len()];
-    let turned = |r: &[P], left: bool| {
-        let mut r = r.to_vec();
-        if (signed_area(&r) > 0.0) != left {
-            r.reverse();
-        }
-        r
-    };
-    for k in 0..rings.len() {
-        if around[k].len() % 2 == 0 {
-            place[k] = out.len();
-            out.push(vec![turned(&rings[k], true)]);
-        }
+    for &k in all.iter().filter(|&&k| around[k].len() % 2 == 0) {
+        place[k] = out.len();
+        out.push(vec![(k, signed_area(&rings[k]) <= 0.0)]);
     }
-    for k in 0..rings.len() {
-        if around[k].len() % 2 == 1 {
-            if let Some(&o) = around[k].iter().find(|&&o| around[o].len() + 1 == around[k].len()) {
-                out[place[o]].push(turned(&rings[k], false));
-            }
+    for &k in all.iter().filter(|&&k| around[k].len() % 2 == 1) {
+        if let Some(&o) = around[k].iter().find(|&&o| around[o].len() + 1 == around[k].len()) {
+            out[place[o]].push((k, signed_area(&rings[k]) > 0.0));
         }
     }
     out
 }
 /// The points from which all of a ring can be seen, as their middle. None if there is no such place.
-fn heart(r: &[P]) -> Option<P> {
+pub(crate) fn heart(r: &[P]) -> Option<P> {
     let b = bounds(r);
     let mut k: Vec<P> = vec![[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
     for (i, a) in r.iter().enumerate() {
@@ -220,7 +219,7 @@ fn heart(r: &[P]) -> Option<P> {
     }
     Some(middle(&k))
 }
-fn middle(r: &[P]) -> P {
+pub(crate) fn middle(r: &[P]) -> P {
     let (mut x, mut y, mut s) = (0.0, 0.0, 0.0);
     let o = r[0];
     for (k, a) in r.iter().enumerate() {
@@ -336,7 +335,7 @@ pub(crate) fn unit(v: [f64; 3]) -> [f64; 3] {
 }
 
 /// 0 to 1: how high the rule wants this place
-fn rule(d: &Design, p: P, plate: &[Vec<Vec<P>>], deep: f64) -> f64 {
+pub(crate) fn rule(d: &Design, p: P, plate: &[Vec<Vec<P>>], deep: f64) -> f64 {
     let r = p[0].hypot(p[1]) / (d.w / 2.0).hypot(d.h / 2.0);
     match d.highest {
         Highest::Middle => (-r * r * 6.0).exp(),
@@ -358,7 +357,7 @@ fn rule(d: &Design, p: P, plate: &[Vec<Vec<P>>], deep: f64) -> f64 {
     }
 }
 /// how far a place is from the outline
-fn outside(p: P, plate: &[Vec<Vec<P>>]) -> f64 {
+pub(crate) fn outside(p: P, plate: &[Vec<Vec<P>>]) -> f64 {
     let mut m = f64::MAX;
     for r in plate.iter().flatten() {
         for (k, a) in r.iter().enumerate() {
@@ -464,22 +463,100 @@ fn shift(m: &mut Mesh, only: &dyn Fn(f64, [f64; 3]) -> bool, f: &dyn Fn(P) -> f6
     }
 }
 
+/// levels in mm
+pub(crate) struct Sizes {
+    pub floor: f64,
+    /// the frame: the top of the bars, or the plate the cells stand on
+    pub level: f64,
+    /// how far the rim stands above it
+    pub wall: f64,
+}
+pub(crate) fn sizes(d: &Design) -> Sizes {
+    let raised = d.look == Look::Raised;
+    let hollow = d.look == Look::Hollows;
+    // a hollow needs something below it, and a form or a rim needs a plate that holds the cells together
+    let floor = d.floor.max(if hollow { 0.8 } else if !raised && (d.bend != Bend::None || d.wall > 0.0) { 1.0 } else { 0.0 });
+    let level = if raised || hollow { floor + d.amount.max(0.1) } else { floor };
+    Sizes { floor, level, wall: if level > 0.0 { d.wall.max(0.0) } else { 0.0 } }
+}
+/// what closes a cell above or below the frame
+pub(crate) enum Top {
+    /// z + x * dx + y * dy
+    Flat { z: f64, dx: f64, dy: f64 },
+    /// a hill, or a hollow if `high` is below 0. It starts at `foot` and ends above `at`
+    Hill { foot: f64, at: P, high: f64 },
+}
+/// not for `Look::Raised`. a: the rings of the cell, c: its middle, deep: how far the innermost cell is from the outline
+pub(crate) fn top(d: &Design, i: u32, a: &[Vec<P>], c: P, level: f64, plate: &[Vec<Vec<P>>], deep: f64) -> Top {
+    let amount = d.amount.max(0.1);
+    let mixed = |v: f64| v * (1.0 - d.mixed) + d.mixed * chance(i, d.seed, 4);
+    let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
+    let flat = |z: f64| Top::Flat { z, dx: 0.0, dy: 0.0 };
+    let middle = || if a.len() == 1 { heart(&a[0]) } else { None };
+    if d.look == Look::Hollows {
+        let h = amount.min(size * 1.1);
+        return middle().map_or(flat(level - h * 0.6), |at| Top::Hill { foot: level, at, high: -h });
+    }
+    let v = match d.highest {
+        Highest::Level => 0.0,
+        Highest::Chance => chance(i, d.seed, 3),
+        _ => mixed(rule(d, c, plate, deep)),
+    };
+    let lift = d.lift.max(0.0) + d.rise.max(0.0) * v;
+    match d.look {
+        Look::Pebbles => {
+            let h = amount.min(size * 1.2);
+            // a loose stone gets an edge to stand on
+            middle().map_or(flat(level + STEP + lift + h * 0.6), |at| Top::Hill { foot: level + lift + if level == 0.0 { STEP } else { 0.0 }, at, high: h })
+        }
+        Look::Facets => {
+            let turn = chance(i, d.seed, 1) * std::f64::consts::TAU;
+            let away = c[0].hypot(c[1]).max(1e-6);
+            let dir = match d.tilt {
+                Tilt::Chance => [turn.cos(), turn.sin()],
+                Tilt::Out => [c[0] / away, c[1] / away],
+                Tilt::In => [-c[0] / away, -c[1] / away],
+                Tilt::Right => [1.0, 0.0],
+            };
+            let along = |p: P| p[0] * dir[0] + p[1] * dir[1];
+            let (lo, hi) = a[0].iter().fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(along(*p)), h.max(along(*p))));
+            let much = if d.tilt == Tilt::Chance { 0.4 + 0.6 * chance(i, d.seed, 2) } else { 1.0 };
+            let k = amount * much / (hi - lo).max(1e-6);
+            Top::Flat { z: level + STEP + lift - lo * k, dx: dir[0] * k, dy: dir[1] * k }
+        }
+        _ => flat(level + lift + amount),
+    }
+}
+/// raised bars and hollows follow the highest place as a whole: how much it adds
+pub(crate) fn slope(d: &Design) -> f64 {
+    if matches!(d.look, Look::Raised | Look::Hollows) && d.highest != Highest::Level { d.rise.max(0.0) } else { 0.0 }
+}
+/// the form, before it is stretched to its height
+pub(crate) fn bent(d: &Design, p: P) -> f64 {
+    let (x, y) = (p[0] / d.w * 2.0, p[1] / d.h * 2.0);
+    let (x, y) = if d.across { (y, x) } else { (x, y) };
+    match d.bend {
+        Bend::None => 0.0,
+        Bend::Bowl => {
+            let t = ((x.hypot(y) - 0.3) / 0.7).max(0.0);
+            t * t / (0.35 + 0.65 * t)
+        }
+        Bend::Dome => -x * x - 0.6 * y * y,
+        Bend::Arch => -x * x,
+        Bend::Fold => x.hypot(0.12),
+        Bend::Wave => ((x + y * 0.2) * 2.0 * std::f64::consts::PI).sin(),
+    }
+}
+
 pub fn build(d: &Design) -> Result<Mesh, String> {
     let region: Vec<Vec<P>> = d.region.iter().map(|r| ring(r, d)).collect();
     let cells: Vec<(u32, Vec<Vec<P>>)> = d.cells.iter().map(|c| (c.index, c.rings.iter().map(|r| ring(r, d)).filter(|r| r.len() > 2).collect())).collect();
     if region.iter().all(|r| r.len() < 3) {
         return Err("The outline is empty".into());
     }
-    let floor = d.floor.max(0.0);
+    let Sizes { floor, level, wall } = sizes(d);
     let raised = d.look == Look::Raised;
     let hollow = d.look == Look::Hollows;
-    // a hollow needs something below it, and a form or a rim needs a plate that holds the cells together
-    let floor = floor.max(if hollow { 0.8 } else if !raised && (d.bend != Bend::None || d.wall > 0.0) { 1.0 } else { 0.0 });
-    let amount = d.amount.max(0.1);
-    let lift = d.lift.max(0.0);
-    // level of the frame: the top of the bars, or the plate the cells stand on
-    let level = if raised || hollow { floor + amount } else { floor };
-    let wall = if level > 0.0 { d.wall.max(0.0) } else { 0.0 };
     let inner: Vec<Vec<P>> = if wall > 0.0 { d.inner.iter().map(|r| ring(r, d)).filter(|r| r.len() > 2).collect() } else { vec![] };
     let wall = if inner.is_empty() { 0.0 } else { wall };
     let mut m = Mesh::default();
@@ -523,93 +600,35 @@ pub fn build(d: &Design) -> Result<Mesh, String> {
             if level == 0.0 {
                 b.flat(&a, &|_| 0.0, false, i);
             }
-            let mixed = |v: f64| v * (1.0 - d.mixed) + d.mixed * chance(i, d.seed, 4);
-            let v = match d.highest {
-                Highest::Level => 0.0,
-                Highest::Chance => chance(i, d.seed, 3),
-                _ => mixed(rule(d, c, &plate, deep)),
-            };
-            let size = (signed_area(&a[0]) / std::f64::consts::PI).sqrt();
-            if hollow {
-                let h = amount.min(size * 1.1);
-                match if a.len() == 1 { heart(&a[0]) } else { None } {
-                    Some(top) => b.dome(&a[0], top, level, -h, i),
-                    None => {
-                        for r in &a {
-                            b.wall(r, level, &|_| level - h * 0.6, i);
-                        }
-                        b.flat(&a, &|_| level - h * 0.6, true, i);
+            match top(d, i, &a, c, level, &plate, deep) {
+                Top::Hill { foot, at, high } => {
+                    if foot > level {
+                        b.wall(&a[0], level, &|_| foot, i);
                     }
+                    b.dome(&a[0], at, foot, high, i);
                 }
-                continue;
+                Top::Flat { z, dx, dy } => {
+                    let z = |p: P| z + p[0] * dx + p[1] * dy;
+                    for r in &a {
+                        b.wall(r, level, &z, i);
+                    }
+                    b.flat(&a, &z, true, i);
+                }
             }
-            let lift = lift + d.rise.max(0.0) * v;
-            let blob = if d.look == Look::Pebbles && a.len() == 1 { heart(&a[0]) } else { None };
-            if let Some(top) = blob {
-                let foot = lift + if level == 0.0 { STEP } else { 0.0 }; // a loose stone gets an edge to stand on
-                if foot > 0.0 {
-                    b.wall(&a[0], level, &|_| level + foot, i);
-                }
-                b.dome(&a[0], top, level + foot, amount.min(size * 1.2), i);
-                continue;
-            }
-            let z: Box<dyn Fn(P) -> f64> = match d.look {
-                Look::Facets => {
-                    let turn = chance(i, d.seed, 1) * std::f64::consts::TAU;
-                    let away = c[0].hypot(c[1]).max(1e-6);
-                    let dir = match d.tilt {
-                        Tilt::Chance => [turn.cos(), turn.sin()],
-                        Tilt::Out => [c[0] / away, c[1] / away],
-                        Tilt::In => [-c[0] / away, -c[1] / away],
-                        Tilt::Right => [1.0, 0.0],
-                    };
-                    let along = move |p: P| p[0] * dir[0] + p[1] * dir[1];
-                    let (lo, hi) = a[0].iter().fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(along(*p)), h.max(along(*p))));
-                    let much = if d.tilt == Tilt::Chance { 0.4 + 0.6 * chance(i, d.seed, 2) } else { 1.0 };
-                    let k = amount * much / (hi - lo).max(1e-6);
-                    Box::new(move |p| level + STEP + lift + (along(p) - lo) * k)
-                }
-                Look::Pebbles => {
-                    let h = level + STEP + lift + amount.min(size * 1.2) * 0.6;
-                    Box::new(move |_| h)
-                }
-                _ => {
-                    let h = level + lift + amount;
-                    Box::new(move |_| h)
-                }
-            };
-            for r in &a {
-                b.wall(r, level, &z, i);
-            }
-            b.flat(&a, &z, true, i);
         }
     }
     if m.idx.is_empty() {
         return Err("Nothing is left to show. Try narrower bars".into());
     }
     let size = d.w.max(d.h);
-    let slope = if (raised || hollow) && d.highest != Highest::Level { d.rise.max(0.0) } else { 0.0 };
+    let slope = slope(d);
     if slope != 0.0 || d.bend != Bend::None {
         finer(&mut m, size / d.fine);
     }
     if slope != 0.0 {
         shift(&mut m, &|z, _| if hollow { z > 0.0 } else { z as f32 >= level as f32 }, &|p| slope * rule(d, p, &plate, deep.max(size / 8.0)));
     }
-    let raw = |p: P| {
-        let (x, y) = (p[0] / d.w * 2.0, p[1] / d.h * 2.0);
-        let (x, y) = if d.across { (y, x) } else { (x, y) };
-        match d.bend {
-            Bend::None => 0.0,
-            Bend::Bowl => {
-                let t = ((x.hypot(y) - 0.3) / 0.7).max(0.0);
-                t * t / (0.35 + 0.65 * t)
-            }
-            Bend::Dome => -x * x - 0.6 * y * y,
-            Bend::Arch => -x * x,
-            Bend::Fold => x.hypot(0.12),
-            Bend::Wave => ((x + y * 0.2) * 2.0 * std::f64::consts::PI).sin(),
-        }
-    };
+    let raw = |p: P| bent(d, p);
     if d.bend != Bend::None {
         let (lo, hi) = m.pos.chunks_exact(3).map(|p| raw([p[0] as f64, p[1] as f64])).fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
         let k = d.bent.max(0.0) / (hi - lo).max(1e-9);

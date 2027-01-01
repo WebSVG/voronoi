@@ -2,11 +2,12 @@
 //!
 //! The numbers of the choices are their places in the lists of `ONE3` in app/design.js.
 //!
-//! In, all as f64: what (1 shape, 2 STL file), look, floor, amount, lift, highest, seed, w, h,
+//! In, all as f64: what (1 shape, 2 STL file, 6 STEP file), look, floor, amount, lift, highest, seed, w, h,
 //! rise, mixed, tilt, bend, bent, across, wall, how fine (curves are cut into that many steps over the
 //! whole piece: 60, or fewer for a small picture), then the rings where the raised rim ends,
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
-//! then how many cells, and for each cell its number and its rings in the same way.
+//! then how many cells, and for each cell its number and its rings in the same way. For a STEP file each point of a cell has
+//! a third number: the tangent of a quarter of the turn on the way to the next point, or 0 for a line.
 //!
 //! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file), kind, its three numbers, w, height,
 //! no floor, bar, wall, surface, amount, round, largest error,
@@ -21,6 +22,7 @@
 //! - kind 0, a problem: count bytes of text
 
 use crate::exact::{self, Exact};
+use crate::flat;
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
 use crate::roll::{self, Cells};
 use crate::Mesh;
@@ -54,7 +56,7 @@ fn head(kind: u32, count: usize, extra: usize, room: usize) -> Vec<u8> {
 fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
-    if what >= 3.0 {
+    if (3.0..=5.0).contains(&what) {
         return object(&mut i, what as u32);
     }
     let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, 4 => Look::Hollows, _ => return Err("Unknown look".into()) };
@@ -66,9 +68,21 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let bend = match i.num()? as i32 { 1 => Bend::Bowl, 2 => Bend::Dome, 3 => Bend::Arch, 4 => Bend::Fold, 5 => Bend::Wave, _ => Bend::None };
     let (bent, across, wall, fine, inner) = (i.num()?, i.num()? > 0.0, i.num()?, i.num()?.clamp(8.0, 200.0), i.rings()?);
     let region = i.rings()?;
-    let cells = (0..i.count()?).map(|_| Ok(Cell { index: i.num()? as u32, rings: i.rings()? })).collect::<Result<_, String>>()?;
-    let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, fine, inner, seed, w, h, region, cells })?;
-    answer(&m, what == 2.0)
+    let mut arcs = vec![];
+    let cells = (0..i.count()?).map(|_| {
+        let index = i.num()? as u32;
+        if what != 6.0 {
+            return Ok(Cell { index, rings: i.rings()? });
+        }
+        let l: Vec<Vec<[f64; 3]>> = (0..i.count()?).map(|_| (0..i.count()?).map(|_| Ok([i.num()?, i.num()?, i.num()?])).collect()).collect::<Result<_, String>>()?;
+        arcs.push(l.iter().map(|r| r.iter().map(|p| p[2].clamp(-50.0, 50.0)).collect()).collect());
+        Ok(Cell { index, rings: l.iter().map(|r| r.iter().map(|p| [p[0], p[1]]).collect()).collect() })
+    }).collect::<Result<_, String>>()?;
+    let d = Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, fine, inner, seed, w, h, region, cells };
+    if what == 6.0 {
+        return Ok(step(&flat::solid(&d, &arcs, "voronoi")?));
+    }
+    answer(&build(&d)?, what == 2.0)
 }
 fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let kind = i.num()? as u32;
@@ -82,8 +96,8 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
         Cells::Free { n: i.num()?.clamp(3.0, 2000.0) as usize, even: i.num()?.clamp(0.0, 20.0) as usize, small: i.num()?.clamp(-1.0, 1.0), seed: i.num()? as u32 }
     };
     let job = roll::Job { kind, form, w, tall, open, bar, wall, face, amount, round, error, cells };
-    if face != 0 && (what == 5 || gap > 0.0) {
-        return Err("Only an open net can be a double net or a STEP file".into());
+    if face != 0 && gap > 0.0 {
+        return Err("Only an open net can be a double net".into());
     }
     if what != 5 && gap == 0.0 {
         return answer(&roll::build(&job)?.0, what == 4);
@@ -91,15 +105,18 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     // the same cells as on the screen, now as faces and edges
     let (_, strip, s) = roll::rolled(&job);
     let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
-    let solid = exact::solid(&Exact { kind, w, h: tall, form, open, sites, bar, wall, gap, round, name: "voronoi".into() })?;
+    let solid = exact::solid(&Exact { kind, w, h: tall, form, open, sites, bar, wall, gap, round, face, amount, name: "voronoi".into() })?;
     if what != 5 {
         return answer(&solid.mesh(error).0, what == 4);
     }
-    let (f, n) = (solid.step(), solid.counts());
+    Ok(step(&solid))
+}
+fn step(s: &exact::Solid) -> Vec<u8> {
+    let (f, n) = (s.step(), s.counts());
     let mut o = head(3, f.len(), n.faces, f.len());
     o[12..16].copy_from_slice(&(n.points as u32).to_le_bytes());
     o.extend(f);
-    Ok(o)
+    o
 }
 fn answer(m: &Mesh, stl: bool) -> Result<Vec<u8>, String> {
     if stl {
