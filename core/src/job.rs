@@ -137,7 +137,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let (shape, became) = if gap == 0.0 && what != 5 {
         (roll::build(&job)?.0, Kind::Net)
     } else {
-        let (solid, became) = foam::deep(&e, 2.0 * wall + gap.min(most), match job.cells { Cells::Free { seed, .. } => seed, _ => 1 })?;
+        let (solid, became) = foam::deep(&e, 2.0 * wall + gap.min(most), match job.cells { Cells::Free { seed, .. } => seed, _ => 1 }, None)?;
         if what == 5 {
             return Ok(step(&solid));
         }

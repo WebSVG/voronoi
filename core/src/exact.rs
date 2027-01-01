@@ -634,6 +634,24 @@ impl Opening {
 }
 
 pub fn solid(e: &Exact) -> Result<Solid, String> {
+    thick(e, None)
+}
+/// the largest thickness that leaves a hole of 1 mm around the axis, in steps of 0.1
+pub(crate) fn thickest(e: &Exact) -> f64 {
+    let roll = Roll::new(e);
+    let most = (0..=200).map(|i| e.h * i as f64 / 200.0).filter(|&z| z >= roll.base).map(|z| (roll.rad(z) - 1.0) / roll.slope(z).hypot(1.0)).fold(f64::MAX, f64::min);
+    ((most - 1e-6) * 10.0).floor() / 10.0
+}
+/// whether any cell of the net is large enough for an opening
+pub(crate) fn opens(e: &Exact) -> bool {
+    let roll = Roll::new(e);
+    let sites: Vec<P2> = e.sites.iter().map(|p| [p[0] * TAU, p[1] * roll.long]).collect();
+    let rad: Vec<f64> = sites.iter().map(|p| roll.at(p[1])[1]).collect();
+    let all = cells(&sites, roll.long, |i| e.bar / rad[i]);
+    all.iter().zip(&rad).any(|([_, b], r)| b.len() > 2 && area(b) * r * r > 1.0)
+}
+/// The same with one net of another thickness. The floor keeps that of `e.wall`, so that the cells stay where they are
+pub(crate) fn thick(e: &Exact, one: Option<f64>) -> Result<Solid, String> {
     let roll = Roll::new(e);
     let twin = e.gap > 0.0;
     if twin && e.face != 0 {
@@ -642,7 +660,7 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
     // the bars stand out if they are raised
     let out = if e.face == 2 { -e.amount.max(0.0) } else { 0.0 };
     let high = match e.face { 1 => e.amount.max(0.01), 3 => -e.amount.clamp(0.01, e.wall * 0.9), _ => 0.0 };
-    let depth = if twin { 2.0 * e.wall + e.gap } else { e.wall };
+    let depth = one.unwrap_or(if twin { 2.0 * e.wall + e.gap } else { e.wall });
     let least = (0..=200).map(|i| e.h * i as f64 / 200.0).filter(|&z| z >= roll.base).map(|z| roll.rad(z) - depth * roll.slope(z).hypot(1.0)).fold(f64::MAX, f64::min);
     if least.is_nan() || least < 1.0 {
         return Err("The wall is too thick for this object".into());

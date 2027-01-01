@@ -3,7 +3,7 @@
 //! The walls of the cells are flat, the windows have round corners, and the outside is a true ball. The sides of the
 //! windows in the skin point to the middle of the ball.
 
-use crate::exact::{add, cross, dot, ends, far, mix2, straight, strip, Bend2, Exact, Ground, Lift, Path, Plan, Roll, Round, Slab, Solid, Surface, Use, P2};
+use crate::exact::{self, add, cross, dot, ends, far, mix2, straight, strip, Bend2, Exact, Ground, Lift, Path, Plan, Roll, Round, Slab, Solid, Surface, Use, P2};
 use crate::height::unit;
 use std::f64::consts::{PI, TAU};
 
@@ -511,7 +511,7 @@ fn build(b: &Ball) -> Result<Solid, String> {
     }
     mids.retain(|m| open[m.i]);
     if mids.is_empty() && caps.iter().flatten().all(|c| c.2.is_none()) {
-        return Err("No cell is open. Try fewer cells or thinner walls".into());
+        return Err("No cell is open. Try fewer cells or thinner bars".into());
     }
 
     let mut s = Solid::new(&b.name, Roll::flat(vec![]));
@@ -595,6 +595,10 @@ impl Wall {
     fn scale(&self, p: P3) -> f64 {
         self.m / self.roll.side((p[1] / self.m).clamp(0.0, self.roll.long), p[2].clamp(0.0, self.size[2]))[1].max(1.0)
     }
+    /// a place as `wall` wants it
+    fn share(&self, p: P3) -> P3 {
+        [p[0] / self.size[0], p[1] / self.size[1], p[2]]
+    }
     fn far(&self, p: P3, q: P3) -> f64 {
         let x = (p[0] - q[0]).abs();
         x.min(self.size[0] - x).hypot(p[1] - q[1]).hypot(p[2] - q[2])
@@ -614,11 +618,15 @@ fn wide(w: &Wall, e: &Exact) -> f64 {
 /// wall only adds cells, it moves none
 pub fn fill(e: &Exact, depth: f64, seed: u32) -> Result<Vec<P3>, String> {
     let w = Wall::new(e, depth)?;
-    let (size, wide) = (w.size, wide(&w, e));
+    Ok(places(&w, e, depth, seed).into_iter().map(|p| w.share(p)).collect())
+}
+/// the same in mm of the unrolled wall
+fn places(w: &Wall, e: &Exact, depth: f64, seed: u32) -> Vec<P3> {
+    let (size, wide) = (w.size, wide(w, e));
     let mut out: Vec<P3> = e.sites.iter().map(|p| [p[0].rem_euclid(1.0) * size[0], p[1] * size[1], 0.0]).collect();
     let mut dice = Dice::new(seed);
     // below this, no cell shows outside
-    let mut z = first(&w, e);
+    let mut z = first(w, e);
     let step = wide * wide * wide / 60.0 / (size[0] * size[1]);
     while z <= depth {
         let p = [dice.next() * size[0], dice.next() * size[1], z];
@@ -627,7 +635,7 @@ pub fn fill(e: &Exact, depth: f64, seed: u32) -> Result<Vec<P3>, String> {
         }
         z += step;
     }
-    Ok(out.into_iter().map(|p| [p[0] / size[0], p[1] / size[1], p[2]]).collect())
+    out
 }
 /// how deep the first cells below the net are, and how far cells are apart at least, in widths of a cell
 const START: f64 = 0.65;
@@ -662,21 +670,109 @@ pub fn deepest(e: &Exact) -> f64 {
 fn first(w: &Wall, e: &Exact) -> f64 {
     (START * wide(w, e)).max(2.0 * e.wall + 3.0 * e.bar)
 }
-/// One wall from a net to foam. Up to twice `e.wall` it is one net of this thickness, then two nets, and foam as soon as cells fit
-/// below those of the net. `e.sites` are the cells outside, `e.gap` doesn't count
-pub fn deep(e: &Exact, depth: f64, seed: u32) -> Result<(Solid, Kind), String> {
-    let net = |wall: f64, gap: f64| crate::exact::solid(&Exact { sites: e.sites.clone(), name: e.name.clone(), wall, gap, ..*e });
+/// Places for foam in a wall that is thinner than `full`, where the layer below the net would only begin. They are those of the
+/// full depth, pressed together, so that nothing jumps where the two meet. Flatter cells would show between those of the net, so
+/// they also move towards the nearest one until they don't
+fn pressed(e: &Exact, depth: f64, seed: u32) -> Result<Vec<P3>, String> {
+    let w = Wall::new(e, depth)?;
+    let full = full(&w, e);
+    let mut l = places(&w, e, full, seed);
+    let below = l.split_off(e.sites.len());
+    let size = w.size[0];
+    let moved: Vec<P3> = below.iter().map(|&p| {
+        // the net around it, seen from it
+        let near: Vec<P2> = l.iter().filter(|q| w.far(p, **q) < 4.0 * wide(&w, e)).map(|q| {
+            let x = q[0] - p[0];
+            [x - (x / size).round() * size, q[1] - p[1]]
+        }).collect();
+        let Some(&to) = near.iter().min_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1]))) else { return p };
+        // how much it takes, with its side, from the net right below the bars outside
+        let big = w.scale([p[0], p[1], 0.0]);
+        let shown = |at: P2, z: f64| {
+            let b = 4.0 * wide(&w, e);
+            let mut o = vec![[-b, -b], [b, -b], [b, b], [-b, b]];
+            for s in &near {
+                let n = [at[0] - s[0], at[1] - s[1]];
+                let d = n[0].hypot(n[1]);
+                if o.len() < 3 {
+                    return 0.0;
+                }
+                if d < 1e-6 {
+                    // right below a cell of the net
+                    if z / 2.0 > e.wall + HALF * e.bar { return 0.0 }
+                    continue;
+                }
+                let far = (at[0] * at[0] + at[1] * at[1] + z * z - s[0] * s[0] - s[1] * s[1]) / 2.0 - e.wall * z - HALF * e.bar * (d * big).hypot(z);
+                o = cut2(&o, [n[0] / d, n[1] / d], far / d);
+            }
+            if o.len() < 3 { 0.0 } else { turned(&o) }
+        };
+        let (z, most) = (p[2] * depth / full, shown([0.0; 2], p[2]) + 1e-6);
+        let at = |t: f64| [to[0] * t, to[1] * t];
+        let (mut a, mut b) = (0.0, 1.0);
+        if shown(at(0.0), z) > most {
+            for _ in 0..7 {
+                let m = (a + b) / 2.0;
+                if shown(at(m), z) > most { a = m } else { b = m }
+            }
+        } else {
+            b = 0.0;
+        }
+        [p[0] + at(b)[0], p[1] + at(b)[1], z]
+    }).collect();
+    l.extend(moved);
+    Ok(l.into_iter().map(|p| w.share(p)).collect())
+}
+/// the depth where the first layer below the net is complete
+fn full(w: &Wall, e: &Exact) -> f64 {
+    first(w, e) * 1.2
+}
+/// The smallest and the largest depth of a kind, in mm. Every depth between them gives this kind, and nothing else
+pub fn limits(e: &Exact, kind: Kind) -> Result<(f64, f64), String> {
+    if e.face != 0 && kind != Kind::Net {
+        return Err("Only an open net can have something below it".into());
+    }
+    let (least, most, what) = match kind {
+        Kind::Net => (e.wall, exact::thickest(e), "This object is too narrow for this wall"),
+        Kind::Double => (2.0 * e.wall + 1.0, exact::thickest(e), "This object is too narrow for two nets"),
+        Kind::Foam if e.sites.len() < 12 => return Err("Foam needs at least 12 cells".into()),
+        Kind::Foam if !exact::opens(e) => return Err("No cell is open. Try fewer cells or thinner bars".into()),
+        Kind::Foam => (thin(e), deepest(e), "There is no room for foam here. Try thinner bars, or a wider object"),
+    };
+    if least <= most { Ok((least, most)) } else { Err(what.into()) }
+}
+/// The smallest depth for foam: a cell right below one of the net still leaves both a hollow of 0.4 mm. Thinner walls close too,
+/// but their two layers become almost solid sheets. In `pressed` the nearest cells are at 1 / 1.2 of the depth, and the side
+/// between two cells is halfway
+fn thin(e: &Exact) -> f64 {
+    2.4 * (e.wall + HALF * e.bar + 0.4)
+}
+/// One wall from a net to foam. Without a kind, it is one net up to twice `e.wall`, then two nets, and foam as soon as cells fit
+/// below those of the net. With one, `depth` stays within its `limits`. `e.sites` are the cells outside, `e.gap` doesn't count
+pub fn deep(e: &Exact, depth: f64, seed: u32, want: Option<Kind>) -> Result<(Solid, Kind), String> {
+    let net = |gap: f64| exact::solid(&Exact { sites: e.sites.clone(), name: e.name.clone(), gap, ..*e });
     let gap = depth - 2.0 * e.wall;
+    if let Some(kind) = want {
+        let (least, most) = limits(e, kind)?;
+        let depth = depth.max(least).min(most);
+        return Ok((match kind {
+            Kind::Net => exact::thick(&Exact { sites: e.sites.clone(), name: e.name.clone(), gap: 0.0, ..*e }, Some(depth))?,
+            Kind::Double => net(depth - 2.0 * e.wall)?,
+            Kind::Foam if depth < full(&Wall::new(e, 0.0)?, e) => wall(e, depth, &pressed(e, depth, seed)?)?,
+            Kind::Foam => wall(e, depth, &fill(e, depth, seed)?)?,
+        }, kind));
+    }
     if gap < 1.0 {
-        return Ok((net(e.wall, 0.0)?, Kind::Net));
+        return Ok((net(0.0)?, Kind::Net));
     }
     if depth >= starts(e) {
         let l = fill(e, depth, seed)?;
-        if l.len() > e.sites.len() {
+        // a few large cells would meet themselves around the object
+        if l.len() > e.sites.len() && l.len() >= 12 {
             return Ok((wall(e, depth, &l)?, Kind::Foam));
         }
     }
-    Ok((net(e.wall, gap)?, Kind::Double))
+    Ok((net(gap)?, Kind::Double))
 }
 /// what is behind a side of a cell, above all cells
 const LOW: usize = usize::MAX - 3;
@@ -820,7 +916,7 @@ fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
         (open[m.i], open[m.j]) = (true, true);
     }
     if !open.iter().any(|o| *o) {
-        return Err("No cell is open. Try fewer cells or thinner walls".into());
+        return Err("No cell is open. Try fewer cells or thinner bars".into());
     }
     (0..n).filter(|&i| !open[i]).for_each(|i| hollow[i].clear());
     mids.retain(|m| open[m.i]);
