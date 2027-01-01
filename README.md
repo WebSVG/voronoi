@@ -31,4 +31,4 @@ The first version stays online at [voronoi-editor.web.app/classic](https://voron
 
 ## Code
 
-Plain JavaScript modules without a build step. The new editor is in [app](app/README.md), the pattern maths in `engine`, and the first version in `classic`. MIT licence.
+Plain JavaScript modules without a build step. The new editor is in [app](app/README.md), the pattern maths in `engine`, and the first version in `classic`. MIT licence. The objects and ready designs in 3D are CC0, see [3d/ready/LICENSE](3d/ready/LICENSE).

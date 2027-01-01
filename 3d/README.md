@@ -8,7 +8,10 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 | `worker.js` | Works away from the page: changes the design, asks the core, adds the colours |
 | `job.js` | The bytes that go to the core and come back. The other side is `../core/src/job.rs` |
 | `viewer.js` | Our layer around three.js. Nothing else on the page calls three.js |
-| `ready.js`, `ready/` | The 20 ready designs in 3D and their pictures |
+| `export.js` | The export: small pictures in the menu, and the full page that compares the formats |
+| `three-mf.js` | Writes a 3MF file |
+| `ready.js`, `ready/` | The 24 ready designs in 3D and their pictures, with licence CC0 |
+| `../app/objects.js` | The vase and the lamp shade: their sizes and limits, CC0 |
 | `three/` | three.js 0.187.0, unchanged, with its licence. Taken from npm |
 | `core.wasm` | The core, built by `node core/build.mjs`. Commit it together with a change in `../core` |
 
@@ -21,6 +24,14 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 - A ready design is only a list of settings in `ready.js`. After a change there, take its picture again with `ready-pics.mjs` in voronoi-context, `plans/2026-12/31/ready-3d/source/`.
 - The pictures for choosing a shape or a pattern are the user's own design, made by up to three workers of their own and a second small viewer, with fewer triangles (`small` in `job.js`). Those in view come first, and finished ones are kept in `done`.
 - All colours come from `colour` in `../app/design.js`, for 2D and 3D. The rule for low to high is written there and in `../core/src/height.rs`, and a test compares both.
+
+## Objects
+
+`solid.object` is `flat`, or the object the cells are rolled around. `../core/src/roll.rs` does this without a grid: the cells live on a strip whose ends meet, and triangles are halved until they are close enough to the true surface. The largest error in mm is part of the job. A new turned object needs an entry in `../app/objects.js`, a form in `profile` of `roll.rs`, and an icon in `main.js`.
+
+## The menu
+
+A list with one open section at a time, `SECTIONS` in `main.js`. Its limits are in voronoi-context, `specification/menu-model.md`.
 
 ## The core
 
@@ -35,4 +46,4 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 
 Needs [Rust](https://rust-lang.org/tools/install) with `rustup target add wasm32-unknown-unknown`. Windows with Smart App Control on does not start programs built on the computer itself.
 
-Tests: `node --test core/tests/shapes.test.mjs` checks every design of the library in all looks, `core/tests/native.test.mjs` compares native with WebAssembly while the local server runs, and `cargo test` in `core/` checks the parts.
+Tests: `node --test core/tests/shapes.test.mjs` checks every design of the library in all looks, `core/tests/objects.test.mjs` the objects and the 3MF file, `core/tests/native.test.mjs` compares native with WebAssembly while the local server runs, and `cargo test` in `core/` checks the parts.

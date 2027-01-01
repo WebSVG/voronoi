@@ -1,0 +1,17 @@
+// Objects that the cells can be rolled around, kept as formulas. Their sizes are in mm and can all be changed.
+// dims: id, name, from, to, first value, unit when it is not mm. The same outline as `profile` in core/src/roll.rs
+const tall = (a, b, v) => ['h', 'Height', a, b, v];
+export const OBJECTS = {
+  vase: { t: 'Vase', kind: 1, open: false, dims: [tall(60, 240, 124), ['w', 'Widest', 40, 180, 84], ['at', 'Widest at', 20, 75, 34, '%'], ['neck', 'Neck', 16, 120, 30]] },
+  lamp: { t: 'Lamp shade', kind: 0, open: true, dims: [tall(50, 240, 100), ['top', 'Top', 30, 200, 60], ['low', 'Bottom', 40, 240, 120], ['belly', 'Belly', -20, 60, 0]] }
+};
+export const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
+export const dimsOf = (id) => Object.fromEntries(OBJECTS[id].dims.map(([k, , , , v]) => [k, v]));
+/** width, height and the three numbers of the outline */
+export const bodyOf = (id, m) => {
+  if (id === 'vase') { const w = Math.max(m.w, m.neck); return [w, m.h, [0.72, Math.max(0.12, m.neck / w), m.at / 100]]; }
+  const f = (t) => m.low + (m.top - m.low) * t + m.belly * 8 * t * (1 - t), w = Math.max(...Array.from({ length: 41 }, (_, i) => f(i / 40))); return [w, m.h, [m.low / w, m.top / w, 2 * m.belly / w]];
+};
+const radius = (kind, t, [a, b, c]) => { const s = (x) => x * x * (3 - 2 * x); return kind === 1 ? (t < c ? a + (1 - a) * s(t / c) : 1 + (b - 1) * s((t - c) / (1 - c))) : a + (b - a) * t + c * 4 * t * (1 - t); };
+/** the height of the strip that goes once around, as a part of its width: its cells keep their angles */
+export const stripOf = (id, [w, h, form], wall) => { const { kind, open } = OBJECTS[id], base = open ? 0 : Math.max(wall, 1.2), n = 400, r = (z) => w / 2 * radius(kind, Math.min(1, Math.max(0, z / h)), form); let long = 0; for (let i = 0; i < n; i++) { const dz = (h - base) / n, z = base + i * dz; long += Math.hypot(dz, r(z + dz) - r(z)) / r(z + dz / 2); } return long / (2 * Math.PI); };

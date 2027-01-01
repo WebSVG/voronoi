@@ -157,7 +157,7 @@ body[data-mode=under] #bd-next{columns:auto}body[data-mode=under] #bd-choose{dis
 body[data-mode=under] #bd-outline:not([hidden]){display:grid;columns:auto;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px 12px}body[data-mode=under] #bd-outline>*{margin:0}body[data-mode=under] #bd-outline .t{justify-content:center}body[data-mode=under] #partsbox{grid-column:1/-1}body[data-mode=under] .ends{grid-template-columns:minmax(0,1fr)}
 body[data-mode=under] .ideas{grid-template-columns:repeat(6,minmax(0,1fr));min-height:0}body[data-mode=under] .ideas button{min-height:130px}body[data-mode=under] .ideas svg{height:90px}
 @media(max-width:1060px){body[data-mode=under] #star .out{display:none}body[data-mode=under] #corner{gap:12px}body[data-mode=under] .bar{gap:6px;padding-inline:10px}}
-@media(max-width:930px){body[data-mode=under] #star span:not(.sr){display:none}}
+@media(max-width:1060px){body[data-mode=under] #star span:not(.sr){display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* the cell a click would change, and a mouse pointer that says how */
 #next{fill:#1F7BFD;fill-opacity:.35}#next.move{fill-opacity:.22}#next.remove{fill:#D92D20;fill-opacity:.5}

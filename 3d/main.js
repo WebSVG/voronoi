@@ -1,11 +1,14 @@
-// The 3D page. It shows the same design as the 2D editor and adds relief and form to it, see `solid` in ../app/design.js.
-// A design is made of parts that can each be swapped alone: shape, pattern, relief, form and colours. None is a special case.
+// The 3D page. It shows the same design as the 2D editor and adds what makes it solid: an object, a surface, a relief and a form, see `solid` in ../app/design.js.
+// A design is made of parts that can each be swapped alone. The menu is a list with one open section at a time. Its model and its limits are in voronoi-context, specification/menu-model.md.
 import { makeViewer } from './viewer.js';
-import { LIM, LIM3, FLAT, AMOUNT, solidOf, check as valid, work, colour, shaped, bring, wear, frameColour, climbing, inks, withInks, keepSteps, lastSteps } from '../app/design.js';
-import { skinOf, toPath } from '../engine/index.js';
+import { LIM, LIM3, FLAT, AMOUNT, solidOf, sizesOf, toFile, check as valid, work, colour, shaped, bring, wear, frameColour, climbing, inks, withInks, keepSteps, lastSteps } from '../app/design.js';
+import { skinOf as patternOf, toPath } from '../engine/index.js';
 import { makeTour } from '../app/tour.js';
-import { makeLibrary, section as choices, teaser, chosen, read as readRef } from '../app/library.js';
+import { OBJECTS, CC0 } from '../app/objects.js';
+import { makeLibrary, chooser, teaser, shapeName, read as readRef } from '../app/library.js';
 import { ico } from '../app/icons.js';
+import { rolled } from './job.js';
+import { makeExport, tiles as formats } from './export.js';
 import { READY, GROUPS, design as readyDesign } from './ready.js';
 
 const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
@@ -30,48 +33,60 @@ const FORM = {
   arch: ['Arch', 'M2 26V22Q6 4 22 4Q38 4 42 22V26H37V22Q34 9 22 9Q10 9 7 22V26Z', 'A tunnel: two sides stay down.'], fold: ['Fold', 'M2 5L22 20L42 5V11L22 26L2 11Z', 'Two sides go up from a line in the middle, like wings.'], wave: ['Wave', 'M2 12Q8 2 15 11T29 12Q36 4 42 11V17Q36 10 29 18T15 17Q8 8 2 18Z', 'Up and down twice.']
 };
 const TILT = [['chance', 'By chance'], ['out', 'Outwards'], ['in', 'Inwards'], ['right', 'Right']];
+const PIECE = { flat: ['Flat piece', 'M2 20L12 9H42L32 20V25H2ZM2 20H32L42 9V14L32 25'], vase: ['Vase', 'M17 2H27Q26 8 32 13Q35 20 28 28H16Q9 20 12 13Q18 8 17 2Z'], lamp: ['Lamp shade', 'M16 4H28L38 26H6Z'] };
+const NET = {
+  open: ['Open net', 'M2 4H42V26H2ZM6 8V14H18V8ZM22 8V18H38V8ZM6 18V22H18V18ZM22 21V23H38V21Z', 'Only the bars. Light comes through.'], pebbles: ['Pebbles', 'M2 26V22Q4 8 12 8Q20 8 21 22H23Q24 10 32 10Q41 10 42 22V26Z', 'Every cell swells into a smooth stone. The wall is closed.'],
+  raised: ['Raised bars', 'M2 26H42V10H36V20H25V10H19V20H8V10H2Z', 'The bars stand on a closed wall.'], hollows: ['Hollows', 'M2 26H42V8H40Q38 20 32 20Q25 20 23 8H21Q19 20 12 20Q5 20 4 8H2Z', 'Every cell is a dip in a closed wall.']
+};
 // step and the far end of each slider; the real limits are LIM and LIM3
-const RANGE = { amount: [0.5, 40], floor: [0.1, 10], lift: [0.5, 20], edge: [0.5, 40], climb: [0.5, 60], mixed: [1, 100], bent: [1, 100], count: [1, 300], gap: [0.1, 15] };
-const limit = (k) => k === 'gap' ? [0.6, LIM.gap[1]] : k === 'count' ? LIM.count : k === 'mixed' ? [0, 100] : LIM3[k];
+const RANGE = { amount: [0.5, 40], floor: [0.1, 10], lift: [0.5, 20], edge: [0.5, 40], climb: [0.5, 60], mixed: [1, 100], bent: [1, 100], count: [1, 300], gap: [0.1, 15], wall: [0.1, 8], puff: [0.1, 8], even: [1, 10], round: [1, 100] };
+const limit = (k) => k === 'gap' ? [0.6, LIM.gap[1]] : k === 'mixed' ? [0, 100] : LIM[k] || LIM3[k];
+const DIMS = Object.entries(OBJECTS).flatMap(([id, o]) => o.dims.map(([k, name, a, b, , unit]) => ({ key: `${id}-${k}`, id, k, name: unit ? `${name}, ${unit}` : name, a, b }))); for (const x of DIMS) { RANGE[x.key] = [1, x.b]; LIM3[x.key] = [x.a, x.b]; }
 const row = (k, name) => `<div class="r" id="row-${k}"><label for="${k}" id="${k}-t">${name}</label><input id="${k}" type="range" data-k="${k}" min="${limit(k)[0]}" max="${RANGE[k][1]}" step="${RANGE[k][0]}"><input class="n" id="${k}-n" data-n="${k}" inputmode="decimal" autocomplete="off" aria-label="${name}, exact value"></div>`;
-const box = (k, name) => `<label class="c"><input type="checkbox" data-check="${k}" id="check-${k}">${name}</label>`;
-const tiles = (what, l, label, n) => `<div class="looks n${n}" role="group" aria-label="${label}">${Object.entries(l).map(([k, [t, p]]) => `<button class="t" data-${what}="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>${t}</button>`).join('')}</div>`;
+const box = (k, name, more = '') => `<label class="c"><input type="checkbox" data-check="${k}" id="check-${k}"><span>${name}${more && `<small>${more}</small>`}</span></label>`;
+const tiles = (what, l, label, n) => `<div class="looks n${n}" role="group" aria-label="${label}">${Object.entries(l).map(([k, [t, p]]) => `<button class="t" data-${what}="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor" fill-rule="evenodd"/></svg>${t}</button>`).join('')}</div>`;
 const seg = (what, l, label) => `<div class="seg" role="group" aria-label="${label}">${l.map(([v, t]) => `<button data-${what}="${v}">${t}</button>`).join('')}</div>`;
-const RAMPS = [...new Map(READY.filter((x) => x.solid.ramp).map((x) => [x.solid.ramp.join(), x])).values()];
+const RAMPS = [...new Map(READY.filter((x) => x.solid.ramp).map((x) => [x.solid.ramp.join(), x])).values()].slice(-8);
+// id, name, controls, 'flat': only for a flat piece. 'start' is always in sight, 'export' is fixed at the bottom
 const SECTIONS = [
-  ['choose', 'Choose by picture', choices],
-  ['relief', 'Relief', `${tiles('look', LOOK, 'Relief of each cell', 5)}<p class="hint" id="lookhint"></p>${row('amount', 'Height')}<div id="tiltbox"><h3>The roofs look</h3>${seg('tilt', TILT, 'Where the roofs look')}</div>
-    <h3>Highest</h3>${tiles('high', HIGH, 'Where the piece is highest', 4)}<div id="climbbox">${row('climb', 'Climb')}${row('mixed', 'By chance, %')}<button class="b" id="again">Other heights</button></div>
-    <h3>Plate</h3>${row('floor', 'Floor')}<p class="hint" id="floorhint">This form or the rim needs a floor, so 1 mm is used.</p>${row('edge', 'Raised rim')}<div id="liftbox">${row('lift', 'Lift all cells')}</div>`],
-  ['form', 'Form', `${tiles('form', FORM, 'Form of the whole piece', 3)}<p class="hint" id="formhint"></p><div id="bentbox">${row('bent', 'How far')}<div id="acrossbox">${seg('across', [['no', 'Left to right'], ['yes', 'Bottom to top']], 'Which way')}</div></div>`],
-  ['cells', 'Cells', `${row('count', 'How many')}${row('gap', 'Bar width')}<button class="b" id="shuffle">New pattern</button>`],
-  ['colours', 'Colours', `<div id="tonebox">${seg('tone', [['own', 'Of the drawing'], ['climb', 'From low to high']], 'Colours of the cells')}</div><p class="hint" id="tonehint"></p><div id="inkbox"><h3>Cells</h3><div class="f"><span id="swatches"></span><button class="b" id="more" title="One more colour" aria-label="One more colour">+</button><button class="b" id="less" title="One colour less" aria-label="One colour less">−</button></div>
-    <div id="ramps">${RAMPS.map((x, i) => `<button data-ramp="${i}" title="Colours of ${x.t}" aria-label="Colours of ${x.t}" style="background:linear-gradient(90deg,${x.solid.ramp.join()})"></button>`).join('')}</div></div><h3>Bars and plate</h3><input type="color" id="frame" aria-label="Colour of the bars and the plate">`],
-  ['view', 'View', `${box('stand', 'Stand it upright')}<p class="hint">Only to look at. The file stays flat, as it is printed best.</p>${box('plain', 'Plain grey, shows only the form')}<p class="hint">Zoom with the mouse wheel or two fingers. The buttons on the picture choose whether dragging turns or moves the shape.</p>`]
+  ['start', 'Start', `${chooser('ready', 'Ready designs', 'Replace everything')}${row('count', 'Cells')}${row('gap', 'Bar width')}`],
+  ['object', 'Object', `${tiles('object', PIECE, 'What the cells are made into', 3)}<div class="group" id="platebox">${chooser('shape', 'Outline', 'Another shape')}${row('floor', 'Floor')}<p class="hint" id="floorhint">This form or the rim needs a floor, so 1 mm is used.</p>${row('edge', 'Raised rim')}</div>
+    <div class="group" id="bodybox">${DIMS.map((x) => row(x.key, x.name)).join('')}${row('wall', 'Wall')}<p class="hint">Yours to use in any way, also to sell. <a href="${CC0}" target="_blank" rel="noopener">Licence CC0</a></p></div>`],
+  ['form', 'Form', `${tiles('form', FORM, 'Form of the whole piece', 3)}<p class="hint" id="formhint"></p><div class="group" id="bentbox">${row('bent', 'How far')}<div id="acrossbox">${seg('across', [['no', 'Left to right'], ['yes', 'Bottom to top']], 'Which way')}</div></div>`, 'flat'],
+  ['pattern', 'Pattern', `${chooser('pattern', 'Choose a pattern', 'Cells and colours')}<button class="b" id="shuffle">New cells</button>`],
+  ['surface', 'Surface', `<div class="group" id="reliefbox">${tiles('look', LOOK, 'Relief of each cell', 5)}<p class="hint" id="lookhint"></p>${row('amount', 'Height')}<div id="tiltbox"><h3>The roofs look</h3>${seg('tilt', TILT, 'Where the roofs look')}</div></div><div class="group" id="netbox">${tiles('net', NET, 'Surface of the object', 4)}<p class="hint" id="nethint"></p>${row('puff', 'Height')}</div>`],
+  ['climb', 'Highest place', `${tiles('high', HIGH, 'Where the piece is highest', 4)}<div class="group" id="climbbox">${row('climb', 'Climb')}${row('mixed', 'By chance, %')}<button class="b" id="again">Other heights</button></div>`, 'flat'],
+  ['colours', 'Colours', `<div id="tonebox">${seg('tone', [['own', 'Of the drawing'], ['climb', 'From low to high']], 'Colours of the cells')}</div><p class="hint" id="tonehint"></p><div class="group" id="inkbox"><h3 id="inkname">Cells</h3><div class="f"><span id="swatches"></span><button class="b" id="more" title="One more colour" aria-label="One more colour">+</button><button class="b" id="less" title="One colour less" aria-label="One colour less">−</button></div>
+    <div id="ramps">${RAMPS.map((x, i) => `<button data-ramp="${i}" title="Colours of ${x.t}" aria-label="Colours of ${x.t}" style="background:linear-gradient(90deg,${x.solid.ramp.join()})"></button>`).join('')}</div></div><div class="group" id="framebox"><h3>Bars and plate</h3><input type="color" id="frame" aria-label="Colour of the bars and the plate"></div>`],
+  ['fine', 'Fine tune', `<div class="group" id="evenbox">${row('even', 'Evenness')}</div>${row('round', 'Roundness')}<div class="group" id="smallbox"><h3>Cell sizes</h3>${seg('small', [['even', 'Even'], ['low', 'Small below'], ['high', 'Small above']], 'Where the cells are smaller')}</div><p class="hint" id="finehint">The pattern decides how even the cells are.</p><div id="liftbox">${row('lift', 'Lift all cells')}</div>`],
+  ['extras', 'Extras', `${box('exact', 'Exact numbers', 'Type a value beside each slider')}${box('plain', 'Plain grey', 'Shows only the form')}<div id="standbox">${box('stand', 'Stand it upright', 'Only to look at. The file stays flat, as it is printed best')}</div>`],
+  ['export', 'Export', formats]
 ];
-const ICON3 = { choose: ['M3 4H14V13H3ZM18 4H29V13H18ZM3 16H14V25H3ZM18 16H29V25H18Z', 0.25], relief: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], form: ['M2 8Q6 24 16 24Q26 24 30 8L26 7Q23 18 16 18Q9 18 6 7Z', 0.25], cells: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], colours: ['M16 3Q26 14 26 18A10 9 0 0 1 6 18Q6 14 16 3Z', 0.25], view: ['M2 14Q16 -2 30 14Q16 30 2 14ZM16 9.5A4.5 4.5 0 1 1 15.9 9.5Z', 0] };
-const shade = (i) => i % 2 ? 'odd' : 'even', IDS = SECTIONS.map((s) => s[0]);
-$('rail').innerHTML = SECTIONS.map(([id, t], i) => `<button id="rail-${id}" data-j="${id}" data-sec="${id}" class="${shade(i)}" title="${t} (key ${i + 1})">${ico(ICON3[id][0], 25, 22, ICON3[id][1])}${id === 'choose' ? 'Choose' : t}</button>`).join('');
-$('links').innerHTML = IDS.map((id, i) => `<path id="link-${id}" class="${shade(i)}" data-sec="${id}"/>`).join('');
-$('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${shade(i)}" id="sec-${id}" data-sec="${id}"><div class="hdw"><h2><button class="hd" data-open="${id}" aria-expanded="true" aria-controls="bd-${id}">${t}<span class="sum" id="sum-${id}"></span></button></h2></div><div class="bd" id="bd-${id}">${b}</div></section>`).join('');
+const ICON3 = { start: ['M3 4H14V13H3ZM18 4H29V13H18ZM3 16H14V25H3ZM18 16H29V25H18Z', 0.25], object: ['M12 2H20Q19 8 24 12Q27 19 21 26H11Q5 19 8 12Q13 8 12 2Z', 0.25], form: ['M2 8Q6 24 16 24Q26 24 30 8L26 7Q23 18 16 18Q9 18 6 7Z', 0.25], pattern: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], surface: ['M1 24Q2 11 8 11Q14 11 15 24ZM17 24Q18 8 24 8Q30 8 31 24Z', 0.25], climb: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], colours: ['M16 3Q26 14 26 18A10 9 0 0 1 6 18Q6 14 16 3Z', 0.25], fine: ['M2 7H30M2 14H30M2 21H30M9 4V10M22 11V17M13 18V24', 0], extras: ['M13 3H19V11H27V17H19V25H13V17H5V11H13Z', 0.25], export: ['M16 3V17M10 12L16 18L22 12M4 19V25H28V19', 0] };
+const shade = (i) => i % 2 ? 'odd' : 'even', IDS = SECTIONS.map((s) => s[0]), ONLY = new Set(SECTIONS.filter((s) => s[3]).map((s) => s[0])), there = (id) => !ONLY.has(id) || !rolled(d);
+$('rail').innerHTML = SECTIONS.slice(0, -1).map(([id, t], i) => `<button id="rail-${id}" data-j="${id}" data-sec="${id}" class="${shade(i)}" title="${t}">${ico(ICON3[id][0], 25, 22, ICON3[id][1])}${id === 'climb' ? 'Highest' : t}</button>`).join('');
+$('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${shade(i)}" id="sec-${id}" data-sec="${id}">${['start', 'export'].includes(id) ? '' : `<div class="hdw"><h2><button class="hd" data-open="${id}" aria-expanded="false" aria-controls="bd-${id}">${ico(ICON3[id][0], 22, 19, ICON3[id][1])}${t}<span class="sum" id="sum-${id}"></span></button></h2></div>`}<div class="bd" id="bd-${id}">${b}</div></section>`).join('');
 
 // ---- the design ----
-let d = valid(parse(read('design'))) || valid({}), hand = 'turn', plain = !!parse(read('plain')), s = solidOf(d); try { localStorage.removeItem('voronoi:three'); } catch { /* private window */ }
-const amount = () => s.amounts[s.look] ?? AMOUNT[s.look], value = { amount, floor: () => s.floor, lift: () => s.lift, edge: () => s.edge, climb: () => s.climb, mixed: () => Math.round(s.mixed * 100), bent: () => s.bent, count: () => d.count, gap: () => Math.max(0.6, d.gap) };
+let d = valid(parse(read('design'))) || valid({}), hand = 'turn', plain = !!parse(read('plain')), exact = !!parse(read('exact')), s = solidOf(d); try { localStorage.removeItem('voronoi:three'); } catch { /* private window */ }
+const amount = () => s.amounts[s.look] ?? AMOUNT[s.look], value = { amount, floor: () => s.floor, lift: () => s.lift, edge: () => s.edge, climb: () => s.climb, mixed: () => Math.round(s.mixed * 100), bent: () => s.bent, count: () => d.count, gap: () => Math.max(0.6, d.gap), wall: () => s.wall, puff: () => s.puff, even: () => d.even, round: () => d.round }; for (const { key, id, k } of DIMS) value[key] = () => sizesOf(s, id)[k];
+const WHOLE = ['count', 'mixed', 'even', 'round'];
 const mm = (v) => String(+(+v).toFixed(1)), few = (l) => l.filter(Boolean).join(', ');
 // A setting that does nothing with the other parts rests: it is grey, keeps its value and comes back with them.
 const sync = () => {
   s = solidOf(d);
-  for (const k in value) { const v = value[k](); $(k).max = Math.max(RANGE[k][1], v); $(k).value = v; if (document.activeElement !== $(k + '-n')) $(k + '-n').value = ['count', 'mixed'].includes(k) ? v : mm(v); $(k + '-n').classList.remove('bad'); }
-  const rest = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; }, cells = !['raised', 'hollows'].includes(s.look), level = s.high === 'level';
-  $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; $('floorhint').hidden = !(cells && s.floor < 1 && (s.form !== 'flat' || s.edge > 0));
+  for (const k in value) { const v = value[k](); $(k).max = Math.max(RANGE[k][1], v); $(k).value = v; if (document.activeElement !== $(k + '-n')) $(k + '-n').value = WHOLE.includes(k) ? v : mm(v); $(k + '-n').classList.remove('bad'); }
+  const rest = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; }, cells = !['raised', 'hollows'].includes(s.look), level = s.high === 'level', object = rolled(d), hide = (id, on) => { $(id).hidden = on; };
+  $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; for (const x of DIMS) hide('row-' + x.key, x.id !== s.object); hide('platebox', object); hide('bodybox', !object); hide('reliefbox', object); hide('netbox', !object); hide('row-puff', s.net === 'open'); hide('smallbox', !object); hide('liftbox', object); hide('standbox', object); hide('finehint', !d.skin); $('nethint').textContent = NET[s.net][2];
+  for (const id of IDS) if (ONLY.has(id)) { hide('sec-' + id, object); hide('rail-' + id, object); }
+  rest('evenbox', !!d.skin); rest('smallbox', !!d.skin); $('floorhint').hidden = !(cells && s.floor < 1 && (s.form !== 'flat' || s.edge > 0));
   rest('climbbox', level && !(s.look === 'facets' && s.tilt === 'chance')); rest('row-climb', level); rest('row-mixed', level || s.high === 'chance'); rest('liftbox', !cells); rest('bentbox', s.form === 'flat'); rest('acrossbox', !['arch', 'fold', 'wave'].includes(s.form));
-  const holes = s.look === 'raised' && s.floor === 0; rest('tonebox', holes); rest('inkbox', holes); // nothing there that could have a colour
-  $('tonehint').textContent = holes ? 'The cells are open, so only the bars have a colour. For colours in the cells, give it a floor under Relief.' : s.tone === 'own' ? 'The colours of the drawing.' : level ? 'The piece is level, so the colours go from the edge to the middle. For another way, choose a place under Highest in Relief. Climb can be 0.' : 'The colours follow the place you chose under Highest. Climb can be 0.';
+  const holes = !object && s.look === 'raised' && s.floor === 0, bars = object && s.net === 'open'; rest('tonebox', holes); rest('inkbox', holes || (bars && s.tone === 'own')); rest('framebox', bars && s.tone === 'climb'); // nothing there that could have a colour
+  $('tonehint').textContent = bars ? (s.tone === 'own' ? 'An open net has only bars, in one colour.' : 'The bars change their colour from the foot to the top.') : object ? (s.tone === 'own' ? 'The colours of the drawing, by chance.' : 'The cells change their colour from the foot to the top.') : holes ? 'The cells are open, so only the bars have a colour. For colours in the cells, give it a floor under Object.' : s.tone === 'own' ? 'The colours of the drawing.' : level ? 'The piece is level, so the colours go from the edge to the middle. For another way, choose a place under Highest place. Climb can be 0.' : 'The colours follow the place you chose under Highest place. Climb can be 0.';
   const l = inks(d), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (climbing(d) ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
-  for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
-  $('check-plain').checked = plain; $('check-stand').checked = s.stand;
-  $('sum-choose').textContent = chosen(d); $('sum-relief').textContent = few([LOOK[s.look][0], !level && s.climb > 0 && `climbs ${mm(s.climb)} mm`]); $('sum-form').textContent = s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`; $('sum-cells').textContent = `${d.count}, bars ${mm(value.gap())} mm`; $('sum-colours').textContent = s.tone === 'own' ? 'of the drawing' : 'low to high'; $('sum-view').textContent = few([s.stand && 'upright', plain && 'grey']);
+  for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['object', s.object], ['net', s.net], ['small', s.small], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
+  $('check-plain').checked = plain; $('check-exact').checked = exact; document.body.classList.toggle('exact', exact); all('.n').forEach((e) => { e.readOnly = !exact; e.tabIndex = exact ? 0 : -1; }); $('check-stand').checked = s.stand;
+  const sum = { object: object ? `${PIECE[s.object][0]}, ${mm(sizesOf(s).h)} mm high` : `Flat, ${shapeName(d)}`, form: s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`, pattern: d.skin ? patternOf(d.skin).t : 'Free cells', surface: object ? NET[s.net][0] : LOOK[s.look][0], climb: level ? 'Level' : `${HIGH[s.high][0]}, ${mm(s.climb)} mm`, colours: s.tone === 'own' ? 'Of the drawing' : 'Low to high', fine: `Evenness, roundness`, extras: few([exact && 'numbers', plain && 'grey', !object && s.stand && 'upright']) || 'Exact numbers, grey' }; for (const k in sum) $('sum-' + k).textContent = sum[k];
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length;
 };
 
@@ -83,9 +98,9 @@ const hire = () => {
   return { waiting, ask: (job, more = {}) => new Promise((ok, fail) => { waiting.set(++no, [ok, fail]); worker.postMessage({ no, job, ...more }); }) };
 };
 const { ask } = hire();
-let view = null; try { view = makeViewer($('view')); } catch (e) { console.error(e); say('This browser cannot show 3D. Saving an STL still works', 1e9); }
+let view = null; try { view = makeViewer($('view')); } catch (e) { console.error(e); say('This browser cannot show 3D. Saving a file still works', 1e9); }
 const dark = () => document.documentElement.dataset.theme === 'dark';
-let busy = false, wish = null, turn = null, spinT, saveT;
+let busy = false, large = null, wish = null, turn = null, spinT, saveT;
 const spin = (on) => { clearTimeout(spinT); if (on) spinT = setTimeout(() => { $('busy').hidden = false; }, 200); else $('busy').hidden = true; };
 const make = async (patch, design) => {
   wish = design ? { patch, design } : { patch: { ...wish?.patch, ...patch }, design: wish?.design }; sync(); if (busy) return; busy = true; spin(true);
@@ -93,11 +108,11 @@ const make = async (patch, design) => {
     const w = wish; wish = null; const t = performance.now();
     try {
       const m = await ask('shape', { dark: dark(), design: w.design, patch: Object.keys(w.patch).length ? w.patch : null });
-      settled = m.design; d = { ...(wish?.design || m.design), ...wish?.patch }; const size = view ? view.show(m) : null, n = m.idx.length / 3; if (turn) { view?.look(turn); turn = null; }
-      $('info').textContent = `${size ? size.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; $('stl').disabled = false; window.lastMs = { core: m.ms, all: performance.now() - t, triangles: n };
-    } catch (e) { console.error(e); if (view) $('info').textContent = ''; $('stl').disabled = true; say(e.message, 8000); }
+      settled = m.design; d = { ...(wish?.design || m.design), ...wish?.patch }; const size = view ? view.show(m) : null, n = m.idx.length / 3; large = size; if (turn) { view?.look(turn); turn = null; }
+      $('info').textContent = `${size ? size.map((v) => mm(v)).join(' × ') + ' mm, ' : ''}${n.toLocaleString('en')} triangles`; window.lastMs = { core: m.ms, all: performance.now() - t, triangles: n };
+    } catch (e) { console.error(e); if (view) $('info').textContent = ''; say(e.message, 8000); }
   }
-  busy = false; spin(false); sync(); clearTimeout(saveT); saveT = setTimeout(keep, 300);
+  busy = false; spin(false); sync(); arrange(); cutPlace(); if (here === 'export') exporter.section(); clearTimeout(saveT); saveT = setTimeout(keep, 300);
 };
 const keep = () => write('design', d);
 // undo: one step for one pull of a slider
@@ -105,73 +120,81 @@ let [past, future] = lastSteps(), settled = null, held = '', heldT = 0; const no
 const mark = (what) => { const t = Date.now(); if (what !== held || t - heldT > 700) { past.push(now()); if (past.length > 100) past.shift(); future = []; } held = what; heldT = t; };
 const step = (way) => { const [a, b] = way === 'undo' ? [past, future] : [future, past]; if (!a.length) return; b.push(now()); held = ''; d = settled = a.pop(); make({}, d); };
 const change = (patch, what = Object.keys(patch)[0]) => { mark(what); d = { ...d, ...patch }; make(patch); }, set = (patch, what = Object.keys(patch)[0]) => change({ solid: { ...solidOf(d), ...patch } }, what), whole = (n, from) => { if (!n) return; mark('all' + Date.now()); turn = from; d = n; make({}, n); };
-const put = (k, v) => { if (k === 'amount') set({ amounts: { ...s.amounts, [s.look]: v } }, k); else if (k === 'mixed') set({ mixed: v / 100 }); else if (k in FLAT) set({ [k]: v }); else change({ [k]: v }); };
+const put = (k, v) => { if (k === 'amount') set({ amounts: { ...s.amounts, [s.look]: v } }, k); else if (k === 'mixed') set({ mixed: v / 100 }); else if (DIMS.some((x) => x.key === k)) { const x = DIMS.find((x) => x.key === k); set({ dims: { ...s.dims, [x.id]: { ...sizesOf(s, x.id), [x.k]: v } } }, k); } else if (k in FLAT) set({ [k]: v }); else change({ [k]: v }); };
 const paintWith = (l, what) => change(withInks(d, l), what);
 
 // ---- controls ----
 $('panel').addEventListener('input', (e) => {
   const t = e.target, x = t.dataset; if (x.k) put(x.k, +t.value);
-  else if (x.n) { const k = x.n, v = parseFloat(t.value.replace(',', '.')), [lo, hi] = limit(k), fine = v >= lo && v <= hi; if (fine) put(k, k === 'count' ? Math.round(v) : v); t.classList.toggle('bad', !fine); }
+  else if (x.n) { const k = x.n, v = parseFloat(t.value.replace(',', '.')), [lo, hi] = limit(k), fine = v >= lo && v <= hi; if (fine) put(k, WHOLE.includes(k) ? Math.round(v) : v); t.classList.toggle('bad', !fine); }
   else if (x.ink) paintWith(inks(d).map((c, i) => i === +x.ink ? t.value : c), 'ink' + x.ink);
   else if (t.id === 'frame') change({ frame: t.value });
   else if (x.check === 'stand') { turn = 'start'; set({ stand: t.checked }); }
+  else if (x.check === 'exact') { exact = t.checked; write('exact', exact); sync(); }
   else if (x.check === 'plain') { plain = t.checked; view?.plain(plain); write('plain', plain); sync(); }
 });
 $('panel').addEventListener('focusout', (e) => { if (e.target.dataset.n) sync(); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
-  if (x.look) set({ look: x.look }); else if (x.high) set({ high: x.high }); else if (x.tilt) set({ tilt: x.tilt }); else if (x.form) set({ form: x.form }); else if (x.across) set({ across: x.across === 'yes' }); else if (x.tone) set({ tone: x.tone }); else if (x.ramp) set({ ramp: RAMPS[x.ramp].solid.ramp });
+  if (x.look) set({ look: x.look }); else if (x.high) set({ high: x.high }); else if (x.tilt) set({ tilt: x.tilt }); else if (x.form) set({ form: x.form }); else if (x.object) { if (x.object !== s.object) { turn = 'start'; set({ object: x.object }); } } else if (x.net) set({ net: x.net }); else if (x.small) set({ small: x.small }); else if (x.across) set({ across: x.across === 'yes' }); else if (x.tone) set({ tone: x.tone }); else if (x.ramp) set({ ramp: RAMPS[x.ramp].solid.ramp });
   else if (x.choose) library(x.choose); else if (x.view) view?.look(x.view); else if (x.hand) { hand = x.hand; view?.hand(hand); sync(); } else if (x.zoom) view?.zoom(+x.zoom);
-  else if (x.open) { open(x.open, closed.has(x.open)); track(); } else if (x.j) jump(x.j); else if (x.mode) { pickMode(x.mode); arrange(); }
+  else if (x.open) open(x.open, here !== x.open, b); else if (x.j) open(x.j, true); else if (x.xopen) exporter.open(); else if (x.do === 'cut') cutting(cut ? null : { axis: 'y', at: 0.5 }); else if (x.axis) cutting(x.axis === cut.axis ? { ...cut, side: -cut.side } : { axis: x.axis, at: 0.5 }); else if (x.mode) { pickMode(x.mode); arrange(); }
   else if (x.do === 'undo' || x.do === 'redo') step(x.do);
   else if (b.id === 'again') set({ seed: s.seed % 9999 + 1 }, 'again');
   else if (b.id === 'more') paintWith([...inks(d), inks(d).at(-1)], 'more'); else if (b.id === 'less') paintWith(inks(d).slice(0, -1), 'less');
   else if (b.id === 'shuffle') change({ seed: d.seed % 9999 + 1 }, 'shuffle');
-  else if (b.id === 'look') { theme.set(theme.next()); drawTheme(); } else if (b.id === 'stl') stl();
+  else if (b.id === 'look') { theme.set(theme.next()); drawTheme(); }
 });
-const stl = async () => {
-  $('stl').disabled = true; spin(true);
-  try {
-    const f = await ask('stl'), a = document.createElement('a'), size = f.file.length, url = URL.createObjectURL(new Blob([f.file], { type: 'model/stl' }));
-    a.href = url; a.download = `voronoi-${LOOK[s.look][0].toLowerCase()}-${s.form}-${mm(d.w)}x${mm(d.h)}mm.stl`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    say(`Saved, ${size > 1e6 ? (size / 1e6).toFixed(1) + ' MB' : Math.ceil(size / 1e3) + ' kB'}. ${f.open ? `The shape is not fully closed, ${f.open} edges are open. Your slicer may have to repair it.` : 'The shape is closed. An STL has no unit, choose mm. It has no colours either.'}`, 9000);
-  } catch (e) { console.error(e); say(e.message); }
-  $('stl').disabled = false; spin(false);
-};
+// ---- the cut: a plane that goes through the shape ----
+let cut = null; const cutPlace = () => { if (cut && large) $('cut-n').textContent = `${Math.round(cut.at * large['xyz'.indexOf(cut.axis)])} mm`; };
+const cutting = (c) => { cut = c; const side = view?.cut(c); if (c) c.side = side; $('cutbar').hidden = !c; document.querySelector('[data-do=cut]').setAttribute('aria-pressed', !!c); if (c) { $('cut-at').value = c.at; all('[data-axis]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.axis === c.axis)); } cutPlace(); };
+$('cut-at').addEventListener('input', (e) => cutting({ ...cut, at: +e.target.value }));
 
-// ---- sections, shortcuts and the two places of the controls, as in ../app/main.js ----
-const closed = new Set(), panel = $('panel'), { phone, low, below: tabs, show: showMode, pick: pickMode } = globalThis.voronoiControls; let tab = 'choose';
-const arrange = () => {
-  showMode(); const below = tabs();
-  for (const id of IDS) { const on = below || !closed.has(id); $('bd-' + id).hidden = !on; $('sec-' + id).classList.toggle('on', id === tab); panel.querySelector(`[data-open=${id}]`).setAttribute('aria-expanded', on); }
-  track();
-};
-const open = (id, on) => { if (tabs()) { if (on) { tab = id; arrange(); } return; } closed[on ? 'delete' : 'add'](id); arrange(); };
-const jump = (id) => { open(id, true); const e = $('sec-' + id); panel.scrollTo({ top: e.offsetTop, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); track(); };
-const track = () => {
-  const a = panel.scrollTop, z = a + panel.clientHeight, top = $('links').getBoundingClientRect().top, w = $('links').clientWidth;
-  for (const id of IDS) {
-    const e = $('sec-' + id), b = $('rail-' + id); if (tabs()) { b.style.setProperty('--v', id === tab ? 1 : 0); b.classList.toggle('in', id === tab); continue; }
-    const y0 = Math.max(a, e.offsetTop) - a, y1 = Math.min(z, e.offsetTop + e.offsetHeight - 3) - a, seen = Math.max(0, y1 - y0) / Math.min(e.offsetHeight, panel.clientHeight), r = b.getBoundingClientRect(), t0 = r.top - top, t1 = r.bottom - top, m = w / 2;
-    b.style.setProperty('--v', seen > 0.02 ? 0.25 + 0.75 * seen : 0); b.classList.toggle('in', seen > 0.5);
-    $('link-' + id).setAttribute('d', seen > 0.02 && w ? `M0 ${y0}C${m} ${y0} ${m} ${t0} ${w} ${t0}V${t1}C${m} ${t1} ${m} ${y1} 0 ${y1}Z` : '');
+// ---- the files ----
+const fileName = (d, end) => { const s = solidOf(d), m = rolled(d) && sizesOf(s); return `voronoi-${m ? `${s.object}-${s.net}-${mm(m.h)}mm-high` : `${LOOK[s.look][0].toLowerCase()}-${s.form}-${mm(d.w)}x${mm(d.h)}mm`}.${end}`; };
+const give = (name, blob) => { const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+let writer = null;
+const exporter = makeExport({
+  design: () => d, exact: rolled, cells: (d) => rolled(d) ? d.count : d.pts.length, own: (d) => new Blob([toFile(d)]).size,
+  step: (d) => rolled(d) ? 'It comes next, for the open net.' : 'Not yet for a flat piece. For a flat vector drawing, save an SVG or DXF in 2D.',
+  ask: (job, more) => (writer ||= hire()).ask(job, { ...more, dark: dark(), title: fileName(more.design, '').slice(0, -1) }),
+  snap: (mesh, style, from) => snap({ ...mesh, pos: mesh.pos.slice(), nor: mesh.nor.slice(), idx: mesh.idx.slice(), col: mesh.col.slice() }, from, style),
+  save: async (kind, x) => {
+    if (kind === 'own') { give(fileName(x.d, 'json'), new Blob([toFile(x.d)], { type: 'application/json' })); return 'Design saved. Open it again in 2D, under More.'; }
+    const { file } = await writer.ask('file', { kind }), open = x.facts.open; give(fileName(x.d, { mf: '3mf', stl: 'stl', step: 'step' }[kind]), new Blob([file], { type: { mf: 'model/3mf', stl: 'model/stl', step: 'model/step' }[kind] }));
+    return `${{ mf: '3MF', stl: 'STL', step: 'STEP' }[kind]} saved. ${kind === 'step' ? '' : open ? `The shape is not fully closed, ${open} edges are open. Your slicer may have to repair it.` : 'The shape is closed.'}${kind === 'stl' ? ' Choose mm when you open it.' : ''}`;
   }
+});
+
+// ---- one open section at a time. Beside the picture and on a phone it is a list, below the picture the sections are tabs ----
+const panel = $('panel'), { phone, low, below: tabs, show: showMode, pick: pickMode } = globalThis.voronoiControls; let here = '', tab = 'start';
+const arrange = () => {
+  showMode(); const below = tabs(), save = $('save'), out = $('sec-export'); if (below && here) tab = here; if (!there(tab)) tab = 'object'; if (below) here = tab === 'start' ? '' : tab; if (!there(here)) here = '';
+  if (below === save.contains(out)) below ? panel.append(out) : save.prepend(out); document.body.classList.toggle('list', !below);
+  IDS.filter(there).forEach((id, i) => { for (const e of [$('sec-' + id), $('rail-' + id)]) if (e) { e.classList.toggle('odd', i % 2 > 0); e.classList.toggle('even', i % 2 === 0); } });
+  for (const id of IDS) { const on = below ? id === tab : id === 'start' || id === here; $('bd-' + id).hidden = !on; $('sec-' + id).classList.toggle('on', on && id !== (below ? '' : 'start')); all(`[data-open=${id}]`).forEach((b) => b.setAttribute('aria-expanded', on)); const r = $('rail-' + id); if (r) { r.style.setProperty('--v', id === tab ? 1 : 0); r.classList.toggle('in', id === tab); } }
 };
-panel.addEventListener('scroll', track); addEventListener('resize', () => arrange()); const sizes = new ResizeObserver(track); all('.sec').forEach((e) => sizes.observe(e));
+// the line that was tapped stays under the finger, unless its section would then be cut off
+const open = (id, on, from) => {
+  const was = from?.getBoundingClientRect().top; here = on && id !== 'start' ? id : ''; if (on || tab === id) tab = on ? id : 'start'; arrange(); if (here === 'export') exporter.section(); else exporter.stop();
+  if (tabs() || id === 'export' || !from) return; const b = panel.getBoundingClientRect(); panel.scrollTop += from.getBoundingClientRect().top - was; const q = $('sec-' + id).getBoundingClientRect(); if (q.bottom > b.bottom) panel.scrollTop += Math.min(q.bottom - b.bottom, q.top - b.top); if (q.top < b.top) panel.scrollTop += q.top - b.top;
+};
+addEventListener('resize', arrange);
 document.addEventListener('keydown', (e) => {
   if (e.target instanceof Element && e.target.matches('.n')) { if (e.key === 'Enter') e.target.blur(); return; }
   if (e.ctrlKey || e.metaKey) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); } return; }
-  if (!e.altKey && IDS[+e.key - 1]) jump(IDS[+e.key - 1]);
+  const l = IDS.filter(there).slice(1); if (!e.altKey && l[+e.key - 1]) { const id = l[+e.key - 1]; open(id, tabs() || here !== id, tabs() ? null : document.querySelector(`[data-open=${id}]`)); }
 });
-const guide = makeTour({ $, open: (id, on) => { open(id, on); track(); }, isOpen: (id) => tabs() ? tab === id : !closed.has(id), panel, tabs, steps: [
+const guide = makeTour({ $, open, isOpen: (id) => tabs() ? tab === id : id === 'start' || here === id, panel, tabs, steps: [
   ['#dims', 'One design, two views', 'The dark half shows where you are. 2D and 3D show the same design. What you change here is changed there too, and Undo goes on in both.'],
-  ['choose', 'Choose by picture', 'Pattern changes the cells, Shape changes the outline, and relief and form stay. A ready design replaces everything, or gives your own drawing only its relief and form.'],
-  ['relief', 'Give it a relief', 'Choose what each cell becomes: bars, blocks, pebbles, facets or hollows. Below, choose where the piece is highest and by how much. Plate has the floor and a raised rim.'],
-  ['form', 'Bend the whole piece', 'Every relief can become a bowl, a dome, an arch, a fold or a wave.'],
+  ['start', 'Start here', 'Take a ready design, or set the number of cells and the width of the bars. These stay in sight all the time.'],
+  ['object', 'Choose what it becomes', 'A flat piece, a vase or a lamp shade. Each has a few sliders for its size. Only one section is open at a time, and the list stays where it is.'],
+  ['pattern', 'Change the cells', 'Every pattern is shown on your own object.'],
+  ['surface', 'Change the surface', 'An open net, pebbles, raised bars or hollows. A flat piece can also have blocks and facets.'],
   ['colours', 'Colour it', 'Keep the colours of the drawing, or let them change from low to high.'],
-  ['#move', 'Look around', 'Drag to turn the shape. Choose Move to push it aside instead. Zoom with the buttons, the mouse wheel or two fingers. Reset brings it back.'],
+  ['#move', 'Look around', 'Drag to turn the shape. Choose Move to push it aside instead. Zoom with the buttons, the mouse wheel or two fingers. Reset brings it back. Cut opens the shape along X, Y or Z.'],
   ['.modes', 'Move the controls', 'They are at the side or below the shape, the same as in 2D.'],
-  ['#save', 'Save your file', 'Save STL gives a closed solid for 3D printing. Choose mm in your slicer, because an STL has no unit and no colours.', null, true]
+  ['#save', 'Save your file', 'Export shows every format on your own shape. A full page tells you what each one keeps and loses, before you save.', null, true]
 ] });
 document.querySelector('[data-do=guide]').addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); guide(); });
 
@@ -190,7 +213,8 @@ const seen = new ResizeObserver(() => view?.size()); seen.observe($('stage'));
 const shot = Object.assign(document.createElement('canvas'), { id: 'shot', ariaHidden: 'true' }); let small = null;
 // a few more workers only for these pictures, from the first time somebody opens them. One core stays free for the page. More than three gained little when measured
 const MANY = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), crew = [], done = new WeakMap();
-const shoot = async (design, patch, from, what) => { while (crew.length < MANY) crew.push(hire()); const m = await crew.reduce((a, b) => b.waiting.size < a.waiting.size ? b : a).ask('other', { design, patch, dark: dark(), what }); if (!small) { document.body.append(shot); small = makeViewer(shot); } small.dark(dark()); small.size(); small.show(m); small.look(from || 'start'); return `<img src="${small.picture()}" alt="">`; };
+const snap = (m, from, style) => { if (!small) { document.body.append(shot); small = makeViewer(shot); } small.dark(dark()); small.size(); small.show(m, style); small.look(from || 'start'); return small.picture(); };
+const shoot = async (design, patch, from, what) => { while (crew.length < MANY) crew.push(hire()); const m = await crew.reduce((a, b) => b.waiting.size < a.waiting.size ? b : a).ask('other', { design, patch, dark: dark(), what }); return `<img src="${snap(m, from)}" alt="">`; };
 // designs never change in place, so a picture made for one can be shown again
 const picture = (design, patch = null, from) => { if (!done.has(design)) done.set(design, new Map()); const l = done.get(design), key = JSON.stringify([patch, from, dark()]); if (!l.has(key)) { const p = shoot(design, patch, from, 'small'); l.set(key, p); p.catch(() => l.delete(key)); } return l.get(key); };
 const outlines = new Map(), other = async (ref, title) => { if (!outlines.has(ref)) outlines.set(ref, valid(await readRef(ref))); return shaped(d, outlines.get(ref), title); };
@@ -201,10 +225,10 @@ const library = makeLibrary({
   now: () => d, simple: (id) => change({ shape: id }, 'shape' + Date.now()), shape: (ref, title) => tried(async () => change(await other(ref, title), 'shape' + Date.now())), pattern: (id, take) => change(wear(d, id, take), 'skin' + Date.now()),
   design: (id, take) => tried(async () => { if (take === 'solid') { turn = ready(id).look; change(await only(id), 'ready' + Date.now()); } else whole(bring(d, await readyDesign(id)), ready(id).look); }),
   drawPattern: (id, take) => picture(d, wear(d, id, take)), drawSimple: (id) => picture(d, { shape: id }), drawShape: async (ref, title) => picture(d, await other(ref, title)),
-  ready: { groups: GROUPS, list: READY.map(({ id, t, group, use, how, print }) => ({ id, t, group, use, how: `${how} ${print}` })), pic, draw: async (id) => picture(d, await only(id), ready(id).look), take: [['all', 'Everything', 'A ready design replaces shape, cells, colours, relief and form. Afterwards you can change each of them. Undo brings your design back.'], ['solid', 'Only relief and form', 'Each picture is your own drawing with the relief and form of a ready design.']] }
+  ready: { groups: GROUPS, list: READY.map(({ id, t, group, use, how, print }) => ({ id, t, group, use, how: `${how} ${print}` })), pic, draw: async (id) => picture(d, await only(id), ready(id).look), take: [['all', 'Everything', `A ready design replaces shape, cells, colours, object, relief and form. Afterwards you can change each of them. Undo brings your design back. <a href="${CC0}" target="_blank" rel="noopener">Licence CC0</a>`], ['solid', 'Only relief and form', 'Each picture is your own cells with the object, relief and form of a ready design.']] }
 });
-const flatSquare = (id) => { const p = skinOf(id), n = valid({ v: 2, w: 40, h: 40, look: 'both', skin: id, palette: p.col, mix: id, count: Math.min(30, Math.round(p.n / 4)), gap: p.gap * 7.5, rim: 0, round: p.round }), c = colour(n); return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${frameColour(n, dark())}"/>${work(n).cells.map((x) => `<path fill="${c(x.i)}" fill-rule="evenodd" d="${x.paths.map((q) => toPath(q)).join('')}"/>`).join('')}</svg>`; };
+const flatSquare = (id) => { const p = patternOf(id), n = valid({ v: 2, w: 40, h: 40, look: 'both', skin: id, palette: p.col, mix: id, count: Math.min(30, Math.round(p.n / 4)), gap: p.gap * 7.5, rim: 0, round: p.round }), c = colour(n); return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${frameColour(n, dark())}"/>${work(n).cells.map((x) => `<path fill="${c(x.i)}" fill-rule="evenodd" d="${x.paths.map((q) => toPath(q)).join('')}"/>`).join('')}</svg>`; };
 
-arrange(); view?.plain(plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', () => { keep(); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); window.viewer = view;
-teaser($, flatSquare, ['soap', 'sound', 'lotus', 'cat'].map((id) => `<img src="${pic(id)}" alt="">`)); // chosen by the owner
+sync(); arrange(); view?.plain(plain); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', () => { keep(); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); window.viewer = view;
+teaser($, flatSquare, ['netvase', 'sound', 'lotus', 'cat'].map((id) => `<img src="${pic(id)}" alt="">`)); // the last three were chosen by the owner
 window.readyPicture = async (id, patch = {}, solid = {}, from) => { const n = await readyDesign(id); return (await shoot(n, { ...patch, solid: { ...n.solid, ...solid } }, from || ready(id).look, 'shape')).match(/src="([^"]+)/)[1]; }; // for the scripts that take pictures

@@ -1,29 +1,44 @@
 // Works away from the page, so that turning stays smooth. It keeps the last design, so a new colour or height is quick.
 import { check, edit, colour, frameColour, solidOf, linear } from '../app/design.js';
-import { pack, unpack, isFrame, wasmCore } from './job.js';
+import { random } from '../engine/index.js';
+import { pack, unpack, isFrame, wasmCore, rolled } from './job.js';
+import { make3mf, weld } from './three-mf.js';
 
 const core = fetch(new URL('core.wasm', import.meta.url)).then((r) => { if (!r.ok) throw new Error('The calculating part could not be loaded'); return r.arrayBuffer(); }).then(wasmCore); core.catch(() => {});
 
+// around an object the cells are not those of the flat drawing, so they take the colours by chance
+const inkOf = (d) => { const l = d.palette; return l ? (i) => l[Math.floor(random(d.colours * 1009 + i * 17 + 5)() * l.length)] : colour({ ...d, solid: null }); };
 const paint = (d, { pos, runs }, dark) => {
-  const col = new Float32Array(pos.length), of = colour(d), frame = linear(frameColour(d, dark)); let k = 0;
-  for (let r = 0; r < runs.length; r += 2) { const c = isFrame(runs[r]) ? frame : linear(of(runs[r])); for (const end = k + runs[r + 1] * 3; k < end; k += 3) { col[k] = c[0]; col[k + 1] = c[1]; col[k + 2] = c[2]; } } return col;
+  const s = solidOf(d), object = rolled(d), climb = object && s.tone === 'climb', col = new Float32Array(pos.length), of = object ? inkOf(d) : colour(d), frame = linear(frameColour(d, dark)), ramp = s.ramp.map(linear); let k = 0, lo = Infinity, hi = -Infinity;
+  if (climb) for (let i = 2; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); }
+  for (let r = 0; r < runs.length; r += 2) {
+    const bars = isFrame(runs[r]), end = k + runs[r + 1] * 3, high = climb && (!bars || s.net === 'open'), c = high ? null : bars ? frame : linear(of(runs[r]));
+    for (; k < end; k += 3) { if (!high) { col[k] = c[0]; col[k + 1] = c[1]; col[k + 2] = c[2]; continue; } const t = (pos[k + 2] - lo) / (hi - lo || 1) * (ramp.length - 1), a = Math.min(ramp.length - 2, Math.floor(t)); for (let e = 0; e < 3; e++) col[k + e] = ramp[a][e] + (ramp[a + 1][e] - ramp[a][e]) * (t - a); }
+  }
+  return col;
 };
 // upright on its lower edge, only to look at
 const stand = ({ pos, nor }) => { let low = 1e9; for (let k = 1; k < pos.length; k += 3) low = Math.min(low, pos[k]); for (let k = 0, n = 0; k < pos.length; k += 3, n += 4) { const y = pos[k + 1], ny = nor[n + 1]; pos[k + 1] = -pos[k + 2]; pos[k + 2] = y - low; nor[n + 1] = -nor[n + 2]; nor[n + 2] = ny; } };
-const build = async (d, dark, what) => { const m = unpack((await core)(pack(d, what))), col = paint(d, m, dark); if (solidOf(d).stand) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: { w: Math.max(d.w, d.h), h: 0 } } }; };
+const wide = (d, m) => { if (!rolled(d)) return { w: Math.max(d.w, d.h), h: 0 }; let w = 0, h = 0; for (let i = 0; i < m.pos.length; i += 3) { w = Math.max(w, Math.abs(m.pos[i]), Math.abs(m.pos[i + 1])); h = Math.max(h, m.pos[i + 2]); } return { w: w * 2, h }; };
+const build = async (d, dark, what, error) => { const m = unpack((await core)(pack(d, what, error))), col = paint(d, m, dark); if (solidOf(d).stand && !rolled(d)) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: wide(d, m) } }; };
 const all = ({ pos, nor, idx, col }) => [pos.buffer, nor.buffer, idx.buffer, col.buffer];
 
-let d = null, kept = null;
+let d = null, kept = null, files = null;
 const jobs = {
   async shape({ design, patch, dark }) {
     const t = performance.now(); if (design) d = check(design) || check({}); if (patch) d = edit(d, patch);
-    const { m, out } = await build(d, dark); kept = { pos: { length: m.pos.length }, runs: m.runs };
+    const { m, out } = await build(d, dark); kept = { pos: solidOf(d).tone === 'climb' && rolled(d) ? m.pos.slice() : { length: m.pos.length }, runs: m.runs };
     return [{ design: d, ...out, ms: performance.now() - t }, all(out)];
   },
   // another design, only for a small picture
-  async other({ design, patch, dark, what }) { const n = check(design), { out } = await build(patch ? edit(n, patch) : n, dark, what); return [out, all(out)]; },
+  async other({ design, patch, dark, what, error }) { const n = check(design), { out } = await build(patch ? edit(n, patch) : n, dark, what, error); return [out, all(out)]; },
   async paint({ dark }) { if (!kept) return [{}]; const col = paint(d, kept, dark); return [{ col }, [col.buffer]]; },
-  async stl() { const f = unpack((await core)(pack(d, 'stl'))); return [f, [f.file.buffer]]; }
+  // the files of a design with triangles, and what is in them
+  async files({ design, error, dark, title }) {
+    const n = check(design), { file, open } = unpack((await core)(pack(n, 'stl', error))), flat = { ...n, solid: n.solid && { ...n.solid, stand: false } }, { out } = await build(flat, dark, 'shape', error), welded = weld(out.pos), mf = await make3mf(out, title, welded);
+    files = { stl: file, mf }; return [{ open, points: welded.keep.length, triangles: (file.length - 84) / 50, stl: file.length, mf: mf.length, mesh: out }, all(out)];
+  },
+  async file({ kind }) { return [{ file: files[kind].slice() }]; }
 };
 let line = Promise.resolve();
 onmessage = ({ data }) => { line = line.then(async () => { try { const [m, move] = await jobs[data.job](data); postMessage({ no: data.no, ...m }, move || []); } catch (e) { postMessage({ no: data.no, error: String(e && e.message || e) }); } }); };

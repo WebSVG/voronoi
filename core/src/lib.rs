@@ -6,6 +6,7 @@
 pub mod earcut;
 pub mod height;
 pub mod job;
+pub mod roll;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 

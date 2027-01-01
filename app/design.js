@@ -1,5 +1,6 @@
 // A design: every setting plus the cell centres. Designs are never changed in place, so undo can keep them.
 import { outline, mapRings, regionOf, inset, pattern, scatter, follow, random, skinOf, placeSkin, toneOf, regionArea, toPoints, inside } from '../engine/index.js';
+import { OBJECTS, dimsOf } from './objects.js';
 
 export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d: 3 } };
 export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], tool: [0, 50], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
@@ -15,17 +16,21 @@ const PLACING = ['shape', 'custom', 'count', 'follow', 'skin', 'even', 'density'
 // ---- the 3D side of a design: relief and form. Null until the design was in 3D ----
 // look, amounts (mm, one for each look), floor, lift, edge: what each cell looks like, the plate below and the raised rim
 // high, climb, mixed, seed: where the cells are highest, by how many mm, and how much chance is in it. tilt: which way the facets look
+// object: 'flat', or what the cells are rolled around, see objects.js. dims: its sizes, one set for each object. wall, net, puff, small: its thickness, what its cells look like, how high, and where the cells are smaller. twin: the space to a second net inside, 0 for none
 // form, bent, across: how the whole piece is bent. ramp, tone: colours from low to high, used when tone is 'climb'. stand: only how it is shown
-export const FLAT = { look: 'raised', amounts: {}, floor: 2, lift: 0, edge: 0, high: 'level', climb: 10, mixed: 0.15, seed: 1, tilt: 'chance', form: 'flat', bent: 30, across: false, tone: 'own', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'], stand: false };
-export const LIM3 = { amount: [0.5, 300], floor: [0, 50], lift: [0, 100], edge: [0, 200], climb: [0, 300], mixed: [0, 1], seed: [1, 9999], bent: [0, 500] };
-export const ONE3 = { look: ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], high: ['level', 'middle', 'edge', 'inside', 'side', 'around', 'hills', 'chance'], tilt: ['chance', 'out', 'in', 'right'], form: ['flat', 'bowl', 'dome', 'arch', 'fold', 'wave'], tone: ['own', 'climb'] };
+export const FLAT = { look: 'raised', amounts: {}, floor: 2, lift: 0, edge: 0, high: 'level', climb: 10, mixed: 0.15, seed: 1, tilt: 'chance', form: 'flat', bent: 30, across: false, object: 'flat', dims: {}, wall: 2.4, net: 'open', puff: 3, twin: 0, small: 'even', tone: 'own', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'], stand: false };
+export const LIM3 = { amount: [0.5, 300], floor: [0, 50], lift: [0, 100], edge: [0, 200], climb: [0, 300], mixed: [0, 1], seed: [1, 9999], bent: [0, 500], wall: [0.8, 20], puff: [0.5, 12], twin: [0, 20] };
+export const ONE3 = { look: ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], high: ['level', 'middle', 'edge', 'inside', 'side', 'around', 'hills', 'chance'], tilt: ['chance', 'out', 'in', 'right'], form: ['flat', 'bowl', 'dome', 'arch', 'fold', 'wave'], tone: ['own', 'climb'], object: ['flat', ...Object.keys(OBJECTS)], net: ['open', 'pebbles', 'raised', 'hollows'], small: ['even', 'low', 'high'] };
 export const AMOUNT = { raised: 8, skyline: 4, pebbles: 8, facets: 8, hollows: 6 };
 export const solidOf = (d) => d.solid || FLAT;
+/** the sizes of an object in this design */
+export const sizesOf = (s, id = s.object) => ({ ...dimsOf(id), ...s.dims[id] });
 const solidCheck = (raw) => {
-  if (!raw || typeof raw !== 'object') return null; const s = { ...FLAT, amounts: {} };
+  if (!raw || typeof raw !== 'object') return null; const s = { ...FLAT, amounts: {}, dims: {} };
   for (const k in LIM3) if (k !== 'amount') { const v = num(raw[k], LIM3[k]); if (v !== undefined) s[k] = k === 'seed' ? Math.round(v) : v; }
   for (const k in ONE3) if (ONE3[k].includes(raw[k])) s[k] = raw[k];
   for (const k of ONE3.look) { const v = num(raw.amounts?.[k], LIM3.amount); if (v !== undefined) s.amounts[k] = v; }
+  for (const id in OBJECTS) for (const [k, , a, b] of OBJECTS[id].dims) { const v = num(raw.dims?.[id]?.[k], [a, b]); if (v !== undefined) (s.dims[id] ||= {})[k] = v; }
   for (const k of ['across', 'stand']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
   if (colours(raw.ramp)) s.ramp = raw.ramp.map((c) => c.toLowerCase());
   return s;

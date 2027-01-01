@@ -3,6 +3,7 @@
 import { GROUPS, LIST } from './library/list.js';
 import { SKINS, skinOf } from '../engine/skins.js';
 import { ico } from './icons.js';
+import { OBJECTS } from './objects.js';
 const url = (name) => new URL('library/' + name, import.meta.url), shapes = () => import('./library/shapes.js').then((m) => m.SHAPES);
 export const titled = (name) => ['Flower', 'Ring', 'Panel with holes'].includes(name) || LIST.some((x) => x.title === name);
 export const known = (ref) => LIST.find((x) => x.ref === ref);
@@ -14,6 +15,7 @@ export const SIMPLE = [
   ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z', 'A round top on a straight base.', 'Window pictures, mirrors and lanterns.'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z', 'Two curves with two tips.', 'Pendants, earrings and place cards.']
 ];
 export const shapeName = (d) => d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
+const bodyName = (d) => OBJECTS[d.solid?.object]?.t.toLowerCase();
 const cellsName = (d) => d.skin ? skinOf(d.skin).t : 'Free cells';
 export const chosen = (d) => `${cellsName(d)}, ${shapeName(d)}`;
 const USE = {
@@ -23,7 +25,7 @@ const USE = {
   foam: 'Lamp shades, with large and tiny spots of light.', glass: 'Coloured acrylic or transparent paper in a dark frame.', shatter: 'Posters and covers, where the eye should go to one point.', terrazzo: 'Stickers, posters and coasters with loose chips.'
 };
 const KINDS = {
-  pattern: ['Pattern', 'Cells and colours', (d) => `Each picture is your outline, ${shapeName(d)}, with other cells and colours. Outline and size stay.`],
+  pattern: ['Pattern', 'Cells and colours', (d, solid) => solid && bodyName(d) ? `Each picture is your ${bodyName(d)} with other cells and colours. Its form and size stay.` : `Each picture is your outline, ${shapeName(d)}, with other cells and colours. Outline and size stay.`],
   shape: ['Shape', 'Another outline', (d) => `Each picture is another outline with your cells: ${cellsName(d)}. They are placed anew for each one.`],
   ready: ['Ready designs', 'Replace everything', () => 'A ready design replaces everything: outline, size, cells and colours. Undo brings your design back.']
 };
@@ -31,7 +33,8 @@ const TAKE = [['both', 'Cells and colours'], ['cells', 'Only cells'], ['colours'
 
 // ---- the section in the panel: four small pictures each, for patterns and the ready designs in 2D others on each visit ----
 const some = (l, n = 4) => { const c = [...l]; return Array.from({ length: n }, () => c.splice(Math.floor(Math.random() * c.length), 1)[0]); };
-export const section = Object.entries(KINDS).map(([k, [name, tease]]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`).join('');
+export const chooser = (k, name = KINDS[k][0], tease = KINDS[k][1]) => `<button class="choose" data-choose="${k}"><span class="chtext"><b>${name}</b><span>${tease}</span></span><span class="minis" id="minis-${k}" aria-hidden="true"></span></button>`;
+export const section = Object.keys(KINDS).map((k) => chooser(k)).join('');
 // square(id) draws a pattern in a plain square
 // ready: the four small pictures for the ready designs in 3D, always the same
 export const teaser = async ($, square, ready) => {
@@ -75,7 +78,7 @@ export function makeLibrary(use) {
   };
   const show = () => {
     run++; const d = use.now(), [name, , say] = KINDS[kind]; box.dataset.kind = kind; box.dataset.live = own && (kind !== 'ready' || part) ? 'yes' : '';
-    box.innerHTML = `<div class="libtop"><h2 id="library-t">${name}</h2><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay">${kind === 'ready' && own ? own.take[part][2] : say(d)}</p><div id="libbody"></div></div>`; FILL[kind](d);
+    box.innerHTML = `<div class="libtop"><h2 id="library-t">${name}</h2><button class="b" data-close>Close</button></div><div class="libwall"><p class="libsay">${kind === 'ready' && own ? own.take[part][2] : say(d, !!own)}</p><div id="libbody"></div></div>`; FILL[kind](d);
   };
   box.addEventListener('click', (e) => {
     e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
