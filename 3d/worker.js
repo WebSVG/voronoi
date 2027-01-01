@@ -1,5 +1,5 @@
 // Works away from the page, so that turning stays smooth. It keeps the last design, so a new colour or height is quick.
-import { check, edit, colour, frameColour, solidOf, linear } from '../app/design.js';
+import { check, edit, colour, frameColour, solidOf, linear, barColours } from '../app/design.js';
 import { random } from '../engine/index.js';
 import { pack, unpack, isFrame, wasmCore, rolled } from './job.js';
 import { isFoam } from '../app/objects.js';
@@ -10,10 +10,10 @@ const core = fetch(new URL('core.wasm', import.meta.url)).then((r) => { if (!r.o
 // foam has cells of its own, so they take the colours by chance
 const inkOf = (d) => { if (!isFoam(solidOf(d).object)) return colour({ ...d, solid: { ...d.solid, tone: 'own' } }); const l = d.palette; return l ? (i) => l[Math.floor(random(d.colours * 1009 + i * 17 + 5)() * l.length)] : colour({ ...d, solid: null }); };
 const paint = (d, { pos, runs }, dark) => {
-  const s = solidOf(d), object = rolled(d), climb = object && s.tone === 'climb', col = new Float32Array(pos.length), of = object ? inkOf(d) : colour(d), frame = linear(frameColour(d, dark)), ramp = s.ramp.map(linear); let k = 0, lo = Infinity, hi = -Infinity;
-  if (climb) for (let i = 2; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); }
+  const s = solidOf(d), object = rolled(d), climb = object && s.tone === 'climb', col = new Float32Array(pos.length), of = object ? inkOf(d) : colour(d), frame = linear(frameColour(d, dark)), own = object && barColours(d), ramp = (own || s.ramp).map(linear); let k = 0, lo = Infinity, hi = -Infinity;
+  if (climb || own) for (let i = 2; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); }
   for (let r = 0; r < runs.length; r += 2) {
-    const bars = isFrame(runs[r]), end = k + runs[r + 1] * 3, high = climb && (!bars || s.net === 'open' || isFoam(s.object)), c = high ? null : bars ? frame : linear(of(runs[r]));
+    const bars = isFrame(runs[r]), end = k + runs[r + 1] * 3, high = bars ? !!own : climb, c = high ? null : bars ? frame : linear(of(runs[r]));
     for (; k < end; k += 3) { if (!high) { col[k] = c[0]; col[k + 1] = c[1]; col[k + 2] = c[2]; continue; } const t = (pos[k + 2] - lo) / (hi - lo || 1) * (ramp.length - 1), a = Math.min(ramp.length - 2, Math.floor(t)); for (let e = 0; e < 3; e++) col[k + e] = ramp[a][e] + (ramp[a + 1][e] - ramp[a][e]) * (t - a); }
   }
   return col;
@@ -30,7 +30,7 @@ let d = null, kept = null, files = null;
 const jobs = {
   async shape({ design, patch, dark }) {
     const t = performance.now(); if (design) d = check(design) || check({}); if (patch) d = edit(d, patch);
-    const { m, out } = await build(d, dark); kept = { pos: solidOf(d).tone === 'climb' && rolled(d) ? m.pos.slice() : { length: m.pos.length }, runs: m.runs };
+    const { m, out } = await build(d, dark); kept = { pos: rolled(d) && (solidOf(d).tone === 'climb' || barColours(d)) ? m.pos.slice() : { length: m.pos.length }, runs: m.runs };
     return [{ design: d, deep: m.became && { became: m.became, foamAt: m.foamAt, most: m.most, spans: m.spans }, ...out, ms: performance.now() - t }, all(out)];
   },
   // another design, only for a small picture

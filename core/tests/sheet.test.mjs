@@ -31,10 +31,20 @@ test('2D has the colours of 3D, and the colours of the cells stay', async () => 
   const raw = async (x) => x.from ? fromLibrary(JSON.parse(await readFile(new URL(`../../app/library/${x.from}.json`, import.meta.url))), x.from) : check({ v: 2 });
   for (const x of READY.filter((x) => !['vase', 'lamp', 'ball'].includes(x.solid.object))) for (const object of ['vase', 'lamp']) for (const tone of ['own', 'climb']) {
     const d0 = check(edit(await raw(x), { ...x.d, solid: x.solid })), d = check(edit(d0, { solid: { ...d0.solid, object, tone } })), k = [x.id, object, tone].join();
-    assert.equal(d.look, 'frame', k); assert.equal(!!barRamp(d), tone === 'climb', k); assert.deepEqual([d.palette, d.tint, d.colours], [d0.palette, d0.tint, d0.colours], k);
-    const svg = toSvg(work(d), { w: d.w, h: d.h, look: d.look, frame: frameColour(d), ramp: barRamp(d) }); assert.equal(svg.includes('<linearGradient'), tone === 'climb', k);
+    assert.equal(d.look, 'frame', k); const full = tone === 'climb' || !!d0.palette || !!d0.colours; assert.equal(!!barRamp(d), full, k); assert.deepEqual([d.palette, d.tint, d.colours], [d0.palette, d0.tint, d0.colours], k);
+    const svg = toSvg(work(d), { w: d.w, h: d.h, look: d.look, frame: frameColour(d), ramp: barRamp(d) }); assert.equal(svg.includes('<linearGradient'), full, k);
     if (tone === 'climb') { const r = barRamp(d); assert.equal(r[0][1], d.solid.ramp.at(-1), k); if (object === 'lamp') assert.equal(r.at(-1)[1], d.solid.ramp[0], k); }
     const closed = edit(d, { solid: { ...d.solid, net: 'pebbles' } }), many = new Set(closed.pts.map((_, i) => colour(closed)(i))); assert.equal(closed.look, 'both', k); assert.equal(barRamp(closed), null, k); if (tone === 'climb' || (d0.palette && d.count > 20)) assert.ok(many.size > 1, k);
     const back = edit(d, { solid: d0.solid }); assert.deepEqual([back.look, back.pts, back.parts, back.areas], [d0.look, d0.pts, d0.parts, d0.areas], k); if (tone === 'climb') { const a = colour(d0), b = colour(edit(d, { solid: d0.solid })); assert.ok(d0.pts.every((_, i) => a(i) === b(i)), k); }
+  }
+});
+test('colours stay along a long way: flat, vase, 2D, another pattern, 3D, another surface, and back', async () => {
+  const { barColours, barRamp, colour } = await import('../../app/design.js'), { skinOf } = await import('../../engine/index.js'), to = (d, s) => over(edit(d, { solid: { ...d.solid, ...s } })), many = (d) => new Set(d.pts.map((_, i) => colour(d)(i))).size;
+  for (const object of ['vase', 'lamp']) for (const inside of ['net', 'double', 'foam']) for (const first of ['own', 'climb', 'one']) for (const { id } of SKINS) {
+    const k = [object, inside, first, id].join(), col = skinOf(id).col.map((c) => c.toLowerCase()); let d = over(edit(check({ v: 2 }), { solid: on(object, { inside, twin: 5, tone: first }) })); assert.equal(!!barColours(d), first === 'climb', k);
+    d = over(edit(d, wear(d, id))); assert.deepEqual(barColours(d), col, k); assert.equal(barRamp(d)[0][1], col.at(-1), k);
+    d = to(d, { net: 'pebbles' }); assert.equal(barColours(d), null, k); assert.equal(d.look, 'both', k); assert.ok(many(d) > 1, k);
+    d = to(d, { net: 'open' }); assert.deepEqual(barColours(d), col, k); const one = to(d, { tone: 'one' }); assert.equal(barColours(one), null, k); assert.ok(many(to(one, { net: 'raised' })) > 1, k); assert.deepEqual(barColours(over(edit(one, wear(one, 'honey')))), skinOf('honey').col.map((c) => c.toLowerCase()), k);
+    d = over(edit(d, { solid: on('flat') })); assert.equal(barColours(d), null, k); assert.ok(many(d) > 1, k); assert.deepEqual(d.palette, col, k); d = over(edit(d, { solid: on('ball') })); assert.deepEqual(barColours(d), col, k);
   }
 });

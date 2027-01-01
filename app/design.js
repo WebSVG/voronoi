@@ -1,6 +1,6 @@
 // A design: every setting plus the cell centres. Designs are never changed in place, so undo can keep them.
 import { outline, mapRings, regionOf, inset, pattern, scatter, follow, random, skinOf, placeSkin, toneOf, regionArea, toPoints, inside, patternAround, spreadAround, rowsAround, carryAround } from '../engine/index.js';
-import { OBJECTS, dimsOf, bodyOf, stripOf, rollOf, areaOf, isRound } from './objects.js';
+import { OBJECTS, dimsOf, bodyOf, stripOf, rollOf, areaOf, isRound, isFoam } from './objects.js';
 
 export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d: 3 } };
 export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], tool: [0, 50], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
@@ -19,10 +19,10 @@ const PLACING = ['shape', 'custom', 'count', 'follow', 'skin', 'even', 'density'
 // high, climb, mixed, seed: where the cells are highest, by how many mm, and how much chance is in it. tilt: which way the facets look
 // object: 'flat', or what the cells are rolled around, see objects.js. dims: its sizes, one set for each object. wall, net, puff, small: its thickness, what its cells look like, how high, and where the cells are smaller. twin: the space behind the first net, 0 for none. First it holds a second net, and when it is deep enough foam. inside: whether that goes by itself, or what it always is
 // dense: what another size of an object does to its cells. null: the same cells, they stretch with it. A number: so many cells on a square cm, so some are added or go
-// form, bent, across: how the whole piece is bent. ramp, tone: colours from low to high, used when tone is 'climb'. stand: only how it is shown
+// form, bent, across: how the whole piece is bent. ramp, tone: colours from low to high, used when tone is 'climb'; 'own': those of the drawing; 'one': all bars of a net or foam in the colour of the frame. stand: only how it is shown
 export const FLAT = { look: 'raised', amounts: {}, floor: 2, lift: 0, edge: 0, high: 'level', climb: 10, mixed: 0.15, seed: 1, tilt: 'chance', form: 'flat', bent: 30, across: false, object: 'flat', dims: {}, wall: 2.4, net: 'open', inside: 'auto', puff: 3, twin: 0, small: 'even', dense: null, tone: 'own', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'], stand: false };
 export const LIM3 = { amount: [0.5, 300], floor: [0, 50], lift: [0, 100], edge: [0, 200], climb: [0, 300], mixed: [0, 1], seed: [1, 9999], bent: [0, 500], wall: [0.8, 20], puff: [0.5, 12], twin: [0, 60], dense: [1e-4, 1e4] };
-export const ONE3 = { look: ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], high: ['level', 'middle', 'edge', 'inside', 'side', 'around', 'hills', 'chance'], tilt: ['chance', 'out', 'in', 'right'], form: ['flat', 'bowl', 'dome', 'arch', 'fold', 'wave'], tone: ['own', 'climb'], object: ['flat', ...Object.keys(OBJECTS)], net: ['open', 'pebbles', 'raised', 'hollows'], small: ['even', 'low', 'high'], inside: ['auto', 'net', 'double', 'foam'] };
+export const ONE3 = { look: ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], high: ['level', 'middle', 'edge', 'inside', 'side', 'around', 'hills', 'chance'], tilt: ['chance', 'out', 'in', 'right'], form: ['flat', 'bowl', 'dome', 'arch', 'fold', 'wave'], tone: ['own', 'climb', 'one'], object: ['flat', ...Object.keys(OBJECTS)], net: ['open', 'pebbles', 'raised', 'hollows'], small: ['even', 'low', 'high'], inside: ['auto', 'net', 'double', 'foam'] };
 export const AMOUNT = { raised: 8, skyline: 4, pebbles: 8, facets: 8, hollows: 6 };
 export const solidOf = (d) => d.solid || FLAT;
 /** the sizes of an object in this design */
@@ -96,7 +96,7 @@ export const edit = (d, patch) => {
   if (d.flat && (!round || 'shape' in patch || patch.custom)) { const { solid, ...rest } = patch; return edit(unwrap(d, round ? { ...want, object: 'flat' } : want), rest); } // only a flat piece has an outline
   if (!d.flat && round) { const { solid, ...rest } = patch; const n = wrap(edit({ ...d, solid: null }, rest), want); return patch.look ? { ...n, look: patch.look } : n; }
   const n = { ...d, ...patch };
-  if (n.solid?.tone === 'climb' && !patch.solid && ['palette', 'tint', 'colours'].some((k) => k in patch)) n.solid = { ...n.solid, tone: 'own' }; // the last choice of colours counts
+  if (n.solid && n.solid.tone !== 'own' && !patch.solid && ['palette', 'tint', 'colours'].some((k) => k in patch)) n.solid = { ...n.solid, tone: 'own' }; // the last choice of colours counts
   if (patch.skin) n.follow = false; else if (patch.follow || patch.density) n.skin = null; // only one of them places the cells
   if (d.flat) {
     if (!patch.look && n.solid.net !== d.solid.net) n.look = madeOf(n.solid);
@@ -160,15 +160,19 @@ const byHeight = memo((d) => {
   const of = climbs(d), l = solidOf(d).ramp.map(linear), all = [...of.values()], lo = d.flat ? 0 : Math.min(...all), wide = d.flat ? sizesOf(solidOf(d)).h : Math.max(1e-9, Math.max(...all) - lo);
   return (i) => between(l, ((of.get(i) ?? lo) - lo) / wide);
 }, 3);
+/** An open net and foam have only bars, so the bars take the colours, from the foot to the top: those of low to high, or those of the drawing. null when all bars have one colour. Nothing is changed in the design, so a closed surface has the same colours cell by cell */
+export const onlyBars = (d) => !!d.solid && d.solid.object !== 'flat' && (isFoam(d.solid.object) || d.solid.net === 'open');
+export const barColours = memo((d) => !onlyBars(d) || d.solid.tone === 'one' ? null : climbing(d) ? d.solid.ramp : d.palette || (d.colours ? [0, 1, 2, 3, 4].map(chances(d)) : null), 3);
 /** the bars of an open net change their colour from the foot to the top. Their colours on the sheet, from its upper edge to its lower one, each with its place from 0 to 1, or null when all bars have one colour */
 export const barRamp = memo((d) => {
-  if (!d.flat || !climbing(d) || d.solid.net !== 'open') return null;
-  const l = d.solid.ramp.map(linear), roll = rollFor(d.solid), { h } = sizesOf(d.solid), n = 32; return Array.from({ length: n + 1 }, (_, k) => [k / n, between(l, roll.z((1 - k / n) * roll.long) / h)]);
+  const own = d.flat && barColours(d); if (!own) return null;
+  const l = own.map(linear), roll = rollFor(d.solid), { h } = sizesOf(d.solid), n = 32; return Array.from({ length: n + 1 }, (_, k) => [k / n, between(l, roll.z((1 - k / n) * roll.long) / h)]);
 }, 3);
 // the colours somebody can pick now, and what changes when they pick others
 export const inks = (d) => climbing(d) ? d.solid.ramp : d.palette || [d.tint];
 export const withInks = (d, l) => climbing(d) ? { solid: { ...d.solid, ramp: l } } : l.length > 1 ? { palette: l, ...(d.palette?.length === l.length ? {} : { parts: null, areas: null }) } : { palette: null, mix: null, parts: null, areas: null, colours: 0, tint: l[0] };
-export const colour = (d) => climbing(d) && (d.look === 'pieces' || !barRamp(d)) ? byHeight(d) : placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
+export const colour = (d) => climbing(d) && (d.look === 'pieces' || !barRamp(d)) ? byHeight(d) : placed(d) ? byPart(d) : d.palette ? palette(d) : chances(d);
+function chances(d) { return (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); }; }
 
 // the frame between and around the cells: until a colour is picked, one that stands out from the background of the drawing
 export const frameColour = (d, dark = false) => d.frame || (dark ? '#dce8ef' : '#24404d');

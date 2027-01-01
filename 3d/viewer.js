@@ -75,8 +75,8 @@ export const makeViewer = (canvas) => {
     /** a place on the screen as [x, z] in mm on the upright plane through the middle */
     back(x, y) { ray.setFromCamera({ x: x / canvas.clientWidth * 2 - 1, y: 1 - y / canvas.clientHeight * 2 }, cam); return ray.ray.intersectPlane(upright, pt) ? [pt.x / body.scale.x, pt.z / body.scale.x] : null; },
     colours(col) { body.geometry.setAttribute('color', new T.BufferAttribute(col, 3)); draw(); },
-    /** cut({ axis: 'x', at: 0..1, side: 1 or -1 }) or cut(null). mid: through the middle axis, without the sheet. Without a side, the half that faces you goes. Returns the side */
-    cut(c) { if (c && !c.side) c = { ...c, side: cam.position['xyz'.indexOf(c.axis) === 0 ? 'x' : c.axis] > turn.target[c.axis] ? -1 : 1 }; cutAt = c; place(); draw(); return c?.side; },
+    /** cut({ axis: 'x', at: 0..1, side: 1 or -1 }) or cut(null). mid: through the middle axis, without the sheet. Without a side, the upper part goes, or the half that faces you. Returns the side */
+    cut(c) { if (c && !c.side) c = { ...c, side: c.axis === 'z' ? -1 : cam.position['xyz'.indexOf(c.axis) === 0 ? 'x' : c.axis] > turn.target[c.axis] ? -1 : 1 }; cutAt = c; place(); draw(); return c?.side; },
     dark(on) { ground.material.opacity = on ? 0.45 : 0.2; draw(); },
     /** a small picture of what is shown, on nothing */
     picture() { now(); return canvas.toDataURL('image/webp', 0.86); },
