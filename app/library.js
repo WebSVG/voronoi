@@ -47,7 +47,7 @@ export const teaser = async ($, square, ready) => {
 const outline = (x) => `<svg viewBox="-1 -1 ${x.w + 2} ${x.h + 2}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${x.path}"/></svg>`;
 
 /** use: { now() gives the design; pattern(id, take), simple(id), shape(ref, title), design(ref) choose; drawPattern(id, take), drawSimple(id), drawShape(ref, title) give a picture on the design of the user; own() imports a file; many: pictures at the same time;
-    ready: other ready designs, as { groups, list, pic(id), take: [[id, name, sentence]], draw(id) for the takes after the first } } */
+    ready: other ready designs, as { groups, list, pic(id), take: [[id, name, sentence]], open(id, close): shows one before it is taken, draw(id) for the takes after the first } } */
 export function makeLibrary(use) {
   const box = document.createElement('dialog'); box.id = 'library'; box.setAttribute('aria-labelledby', 'library-t'); document.body.append(box);
   let kind = 'pattern', take = 'both', part = 0, run = 0; const own = use.ready; const $ = (q) => box.querySelector(q);
@@ -86,6 +86,7 @@ export function makeLibrary(use) {
     else if (x.take) { take = x.take; show(); $(`[data-take=${take}]`).focus(); }
     else if (x.part) { part = +x.part; show(); $(`[data-part="${part}"]`).focus(); }
     else if (x.group) { const w = $('.libwall'); w.scrollTo({ top: $(`[data-part-of="${x.group}"]`).offsetTop - w.offsetTop, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+    else if (x.ref && own?.open && !part) own.open(x.ref, () => box.close()); // it is looked at first, and this page waits behind it
     else { box.close(); if ('own' in x) use.own(); else if (x.ref) use.design(x.ref, own && own.take[part][0]); else if (x.shape) use.shape(x.shape, x.title); else if (x.simple) use.simple(x.simple); else if (x.skin) use.pattern(x.skin, take); }
   });
   box.addEventListener('close', () => { run++; });

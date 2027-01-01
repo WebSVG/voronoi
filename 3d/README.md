@@ -9,7 +9,8 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 | `job.js` | The bytes that go to the core and come back. The other side is `../core/src/job.rs` |
 | `viewer.js` | Our layer around three.js. Nothing else on the page calls three.js |
 | `export.js` | The export: small pictures in the menu, and the full page that compares the formats |
-| `studio.js` | The full page for the object: choose one, and change its sizes with sliders or on the drawing. It works on a copy of the design until Done |
+| `studio.js` | The page Turn 2D into 3D: choose how, and change the sizes with sliders or on the drawing. A ready design opens here too. It works on a copy of the design until Done |
+| `turning.js` | The short moving picture of how a flat drawing gets height, is wrapped or is replaced by a ball of new cells |
 | `drawing.js` | The drawing with measures on the cut, as SVG. It gets places on the screen from the viewer and is painted in the same frame as the object |
 | `three-mf.js` | Writes a 3MF file |
 | `ready.js`, `ready/` | The 27 ready designs in 3D and their pictures, with licence CC0 |

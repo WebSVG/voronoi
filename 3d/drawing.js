@@ -66,6 +66,6 @@ export const draw = ({ o, m, P, F, ring, eye, on, help, gap, W, name, full }) =>
 };
 /** a flat piece: its box on the ground, in mm, by a place in space on the screen */
 export const plate = (at, b, on) => {
-  const g = Math.max(b.w, b.h) * 0.06, [x, y] = [b.w / 2, b.h / 2], mid = at(0, 0, 0), l = [[[-x, -y - g, 0], [x, -y - g, 0], `Width ${mm(b.w)} mm`, 'w'], [[x + g, -y, 0], [x + g, y, 0], `Height ${mm(b.h)} mm`, 'h'], [[-x - g, -y, 0], [-x - g, -y, b.t], `${mm(b.t)} mm`]];
+  const g = Math.max(b.w, b.h) * 0.06, [x, y] = [b.w / 2, b.h / 2], mid = at(0, 0, 0), l = [[[-x, -y - g, 0], [x, -y - g, 0], `Width ${mm(b.w)} mm`, 'w'], [[x + g, -y, 0], [x + g, y, 0], `Height ${mm(b.h)} mm`, 'h'], [[-x - g, -y, 0], [-x - g, -y, b.t], `${on === 't' ? 'Total height ' : ''}${mm(b.t)} mm`, 't']];
   return l.map(([a, c, t, k]) => dimension(at(...a), at(...c), t, k && k === on ? 'hot' : '', mid)).join('');
 };
