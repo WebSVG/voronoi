@@ -1,7 +1,7 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, inks, withInks, sizesOf } from './design.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, barRamp, inks, withInks, sizesOf } from './design.js';
 import { nameOf } from './objects.js';
 import { SECTIONS, HINTS, nextShape, show } from './sections.js';
 import { ico } from './icons.js';
@@ -35,12 +35,17 @@ const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearT
 let V = { x: 0, y: 0, u: 1 }, zoom = null, drag = null, spot = null; // spot: what a click would change: a place with Add, otherwise the number of a cell
 const dark = () => document.documentElement.dataset.theme === 'dark', frameNow = (n) => frameColour(n, dark());
 // only what will be in the file; everything else stays empty, so the background shows
+let ramps = 0;
 const paint = (n, stroke) => {
+  const ramp = n.look === 'frame' || n.look === 'both' ? barRamp(n) : null, id = ramp && `ramp${ramps = (ramps + 1) % 1000}`, bars = ramp ? `url(#${id})` : frameNow(n);
+  return (ramp ? `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${n.h}">${ramp.map(([t, c]) => `<stop offset="${t}" stop-color="${c}"/>`).join('')}</linearGradient>` : '') + painted(n, stroke, bars);
+};
+const painted = (n, stroke, bars) => {
   const out = work(n), edge = out.region.map((r) => ringPath(r)).join(''), cell = (c) => c.paths.map((p) => toPath(p)).join('');
   if (n.look === 'lines') return `<path d="${edge}" fill-rule="evenodd" fill="${WHITE}"/><path d="${edge}${out.lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('')}" fill="none" stroke="#17242B" stroke-width="${stroke}"/>`;
-  if (n.look === 'frame') return `<path fill="${frameNow(n)}" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`;
+  if (n.look === 'frame') return `<path fill="${bars}" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`;
   const c = colour(n), line = n.look === 'pieces' ? ` style="stroke:var(--sheet-line)" stroke-width="${stroke / 3}"` : ''; // a thin edge, so that pale pieces can be seen
-  return `${n.look === 'both' ? `<path fill="${frameNow(n)}" fill-rule="evenodd" d="${edge}"/>` : ''}${out.cells.map((p) => `<path fill="${c(p.i)}"${line} fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
+  return `${n.look === 'both' ? `<path fill="${bars}" fill-rule="evenodd" d="${edge}"/>` : ''}${out.cells.map((p) => `<path fill="${c(p.i)}"${line} fill-rule="evenodd" d="${cell(p)}"/>`).join('')}`;
 };
 const borders = (n) => work({ ...n, look: 'lines' }).lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
 const sheetHigh = () => d.flat ? $('sheet').offsetHeight : 0;
@@ -122,7 +127,7 @@ const toolNote = () => {
   const few = work(d).tooSmall, size = `${show(d.tool, d.unit)} ${d.unit}`;
   return [`A ${size} tool reaches every corner of the cells. It rounds them by itself, so Roundness starts at ${lock()}.`, few ? `${few} ${few === 1 ? 'cell is' : 'cells are'} too small for it and left out.` : '', d.look !== 'frame' && d.gap < d.tool ? 'It does not fit between the pieces: make the bars at least as wide.' : ''].filter(Boolean).join(' ');
 };
-const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : d.look === 'frame' ? 'The file has only the frame. Its openings are empty.' : climbing(d) ? 'The colours go from low to high, as chosen in 3D.' : d.look === 'pieces' ? 'The file has only the pieces, with their colours.' : 'The SVG has the pieces, and the frame as one shape below them.';
+const colourNote = () => d.look === 'lines' ? 'Lines are always black, without colours.' : barRamp(d) && d.look !== 'pieces' ? 'The bars change their colour from the foot to the top, as in 3D.' + (d.look === 'frame' ? ' The cells are openings.' : '') : d.look === 'frame' ? d.flat && d.solid.net === 'open' ? 'In 3D this is an open net: bars in one colour, and the cells are openings. The cells keep their colours for a closed surface, or for Pieces and Both here.' : 'The file has only the frame. Its openings are empty.' : climbing(d) ? 'The colours go from low to high, as chosen in 3D.' : d.look === 'pieces' ? 'The file has only the pieces, with their colours.' : 'The SVG has the pieces, and the frame as one shape below them.';
 // a tool locks the lower part of roundness; the design keeps the wish, so it comes back with a smaller tool
 const lock = () => d.tool && d.look !== 'lines' ? work(d).roundFrom : 0, roundness = () => Math.max(d.round, lock());
 const sync = () => {
@@ -135,7 +140,7 @@ const sync = () => {
   document.querySelector('[data-custom]').setAttribute('aria-pressed', d.shape === 'custom' && !titled(d.custom.name));
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
-  grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || d.look === 'frame'); grey('framecol', d.look === 'lines' || d.look === 'pieces'); swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = placed(d) ? 'Mix colours' : d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
+  grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || (d.look === 'frame' && !barRamp(d))); grey('framecol', d.look === 'lines' || d.look === 'pieces' || !!barRamp(d)); document.querySelector('#cellcol h3').textContent = barRamp(d) && d.look !== 'pieces' ? 'Colours of the bars' : 'Cells colours'; swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = placed(d) ? 'Mix colours' : d.palette ? 'Mix again' : 'Random colours'; $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
   for (const id of ['sizehint', 'outhint', 'barhint']) $(id).hidden = !d.flat; if (d.flat) { const o = nameOf(d.solid.object), m = sizesOf(d.solid), n = (v) => `${show(v, d.unit)} ${d.unit}`; $('sizehint').textContent = `The size of the flat sheet and of the files saved here. Rolled up in 3D, the ${o} is ${n(d.w / Math.PI)} wide and ${n(m.h)} high. The sheet is higher, because it shows cells at narrow places larger than they are on the ${o}. A new size here changes the ${o} too. ${d.solid.dense ? 'Its cells keep their size, so some are added or go.' : 'Its cells stay the same and stretch.'} You choose that in 3D, under Turn 2D into 3D.`; $('outhint').textContent = `Only a flat piece has an outline. Choosing one here ends the wrapping around the ${o}.`; $('barhint').textContent = `Bar width and roundness are the same in 3D. Outer rim and tool diameter are only for the flat sheet.`; }
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
@@ -212,7 +217,7 @@ const lighter = (c) => '#' + [1, 3, 5].map((i) => { const v = parseInt(c.slice(i
 // a host page may bring its own way to save a file
 const save = globalThis.voronoiSave || ((name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); });
 const fileName = (ext) => `voronoi-${show(d.w, d.unit)}x${show(d.h, d.unit)}${d.unit}.${ext}`;
-const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), frame: d.look === 'both' ? frameNow(d) : d.look === 'frame' ? d.frame : null, ...extra });
+const svgText = (extra = {}) => toSvg(work(d), { w: d.w, h: d.h, look: d.look, colour: colour(d), frame: d.look === 'both' ? frameNow(d) : d.look === 'frame' ? barRamp(d) ? frameNow(d) : d.frame : null, ramp: barRamp(d), ...extra });
 const savePicture = async () => {
   const pad = d.disp + 2, text = svgText({ effects: { disp: d.disp, turb: d.turb / 1000 }, pad }), im = new Image(), url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
@@ -286,7 +291,7 @@ const library = makeLibrary({
   design: async (ref) => { try { load(bring(d, fromLibrary(await read(ref), ref)), 'This design could not be read.'); } catch (e) { lost(e); } },
   simple: (id) => { zoom = null; change('shape' + Date.now(), { shape: id }); },
   shape: async (ref, title) => { try { const p = await other(ref, title); zoom = null; change('shape' + Date.now(), p); } catch (e) { lost(e); } },
-  pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say('The colours show when you make Pieces or Both.'); },
+  pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say(d.flat && d.solid.net === 'open' ? `Your ${nameOf(d.solid.object)} is an open net, so its cells are openings. Their colours show with a closed surface in 3D, or when you make Pieces or Both.` : 'The colours show when you make Pieces or Both.'); },
   drawPattern: (id, take) => picture(edit(d, wear(d, id, take))), drawSimple: (id) => picture(edit(d, { shape: id })), drawShape: async (ref, title) => picture(edit(d, await other(ref, title)))
 });
 // a few cells of a pattern in a plain square

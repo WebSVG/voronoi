@@ -60,6 +60,8 @@ const surface = (s) => areaOf(s.object, bodyOf(s.object, sizesOf(s)), s.wall) / 
 const counted = (n) => solidOf(n).dense ? { ...n, solid: { ...n.solid, dense: n.count / surface(n.solid) } } : n;
 /** the cells keep their size (on) or their number when the object gets another size */
 export const keepSize = (d, on) => counted({ ...d, solid: { ...d.solid, dense: on ? 1 : null } });
+// 2D draws what the object is: an open net is only its bars, and a closed surface has its cells too. Somebody can still choose something else in 2D
+const madeOf = (s) => s.net === 'open' ? 'frame' : 'both';
 const TURN = 0.25; // the middle of the sheet is in front of the object
 /** the centres as the object needs them: part of a full turn, and part of the height from below */
 export const onObject = (d) => d.pts.map(([u, v]) => [(u + TURN) % 1, 1 - v]);
@@ -73,10 +75,10 @@ const spread = (d, keep) => {
 };
 /** d: a flat design. Its cells are placed anew around the object of `solid`. Those that somebody placed by hand go along, as many as fit */
 const wrap = (d, solid) => {
-  const n = { ...d, count: Math.max(LEAST, d.count), solid, flat: { ...d, solid: null, flat: null }, ...sheetOf(solid), lock: false, shape: 'rect', custom: null, parts: null, areas: null, lib: null, follow: false }; if (!d.edited) return counted(place(n));
+  const n = { ...d, count: Math.max(LEAST, d.count), solid, flat: { ...d, solid: null, flat: null }, ...sheetOf(solid), lock: false, shape: 'rect', custom: null, parts: null, areas: null, lib: null, follow: false, look: madeOf({ ...FLAT, ...solid }) }; if (!d.edited) return counted(place(n));
   const pts = carryAround({ region: region(d), w: d.w, h: d.h, pts: mmPts(d), seed: d.seed, ratio: n.h / n.w, most: LIM.count[1] }); return counted({ ...n, pts, count: pts.length });
 };
-const OWN = ['w', 'h', 'lock', 'shape', 'custom', 'count', 'follow', 'skin', 'even', 'density', 'contrast', 'picture', 'seed', 'relax', 'edited', 'lib', 'pts'];
+const OWN = ['look', 'w', 'h', 'lock', 'shape', 'custom', 'count', 'follow', 'skin', 'even', 'density', 'contrast', 'picture', 'seed', 'relax', 'edited', 'lib', 'pts'];
 /** the flat drawing from before, with the bars and colours of now */
 const unwrap = (d, solid) => { const f = d.flat, n = { ...d, ...Object.fromEntries(OWN.map((k) => [k, f[k]])), solid, flat: null }, fits = (l) => n.palette && l && l.every((a) => (Array.isArray(a) ? a[0] : a) < n.palette.length) ? l : null; return { ...n, parts: fits(f.parts), areas: fits(f.areas) }; };
 // another width or height of the sheet is another size of the object
@@ -92,11 +94,12 @@ export const edit = (d, patch) => {
   if (patch.solid && !(patch.solid.dims && patch.solid.small)) patch = { ...patch, solid: { ...FLAT, ...patch.solid } }; // ready designs only say what is different
   const want = 'solid' in patch ? patch.solid : d.solid, round = isRound(want?.object);
   if (d.flat && (!round || 'shape' in patch || patch.custom)) { const { solid, ...rest } = patch; return edit(unwrap(d, round ? { ...want, object: 'flat' } : want), rest); } // only a flat piece has an outline
-  if (!d.flat && round) { const { solid, ...rest } = patch; return wrap(edit({ ...d, solid: null }, rest), want); }
+  if (!d.flat && round) { const { solid, ...rest } = patch; const n = wrap(edit({ ...d, solid: null }, rest), want); return patch.look ? { ...n, look: patch.look } : n; }
   const n = { ...d, ...patch };
   if (n.solid?.tone === 'climb' && !patch.solid && ['palette', 'tint', 'colours'].some((k) => k in patch)) n.solid = { ...n.solid, tone: 'own' }; // the last choice of colours counts
   if (patch.skin) n.follow = false; else if (patch.follow || patch.density) n.skin = null; // only one of them places the cells
   if (d.flat) {
+    if (!patch.look && n.solid.net !== d.solid.net) n.look = madeOf(n.solid);
     n.parts = n.areas = null; if (!patch.solid && ('w' in patch || 'h' in patch)) n.solid = resized(d, patch);
     Object.assign(n, sheetOf(n.solid)); n.count = Math.max(LEAST, n.count);
     if (patch.pts) return counted({ ...n, count: patch.pts.length, lib: null });
@@ -152,14 +155,20 @@ export const climbs = memo((d) => {
 }, 3);
 const light = (v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, dim = (v) => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
 export const linear = (c) => [1, 3, 5].map((k) => light(parseInt(c.slice(k, k + 2), 16) / 255));
+const between = (l, t) => { const q = Math.max(0, Math.min(1, t)) * (l.length - 1), a = Math.min(l.length - 2, Math.floor(q)); return '#' + l[a].map((c, e) => Math.round(dim(c + (l[a + 1][e] - c) * (q - a)) * 255).toString(16).padStart(2, '0')).join(''); };
 const byHeight = memo((d) => {
-  const of = climbs(d), l = solidOf(d).ramp.map(linear), all = [...of.values()], lo = Math.min(...all), wide = Math.max(1e-9, Math.max(...all) - lo);
-  return (i) => { const t = ((of.get(i) ?? lo) - lo) / wide * (l.length - 1), a = Math.min(l.length - 2, Math.floor(t)); return '#' + l[a].map((c, e) => Math.round(dim(c + (l[a + 1][e] - c) * (t - a)) * 255).toString(16).padStart(2, '0')).join(''); };
+  const of = climbs(d), l = solidOf(d).ramp.map(linear), all = [...of.values()], lo = d.flat ? 0 : Math.min(...all), wide = d.flat ? sizesOf(solidOf(d)).h : Math.max(1e-9, Math.max(...all) - lo);
+  return (i) => between(l, ((of.get(i) ?? lo) - lo) / wide);
+}, 3);
+/** the bars of an open net change their colour from the foot to the top. Their colours on the sheet, from its upper edge to its lower one, each with its place from 0 to 1, or null when all bars have one colour */
+export const barRamp = memo((d) => {
+  if (!d.flat || !climbing(d) || d.solid.net !== 'open') return null;
+  const l = d.solid.ramp.map(linear), roll = rollFor(d.solid), { h } = sizesOf(d.solid), n = 32; return Array.from({ length: n + 1 }, (_, k) => [k / n, between(l, roll.z((1 - k / n) * roll.long) / h)]);
 }, 3);
 // the colours somebody can pick now, and what changes when they pick others
 export const inks = (d) => climbing(d) ? d.solid.ramp : d.palette || [d.tint];
 export const withInks = (d, l) => climbing(d) ? { solid: { ...d.solid, ramp: l } } : l.length > 1 ? { palette: l, ...(d.palette?.length === l.length ? {} : { parts: null, areas: null }) } : { palette: null, mix: null, parts: null, areas: null, colours: 0, tint: l[0] };
-export const colour = (d) => climbing(d) ? byHeight(d) : placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
+export const colour = (d) => climbing(d) && (d.look === 'pieces' || !barRamp(d)) ? byHeight(d) : placed(d) ? byPart(d) : d.palette ? palette(d) : (i) => { if (!d.colours) return d.tint; const r = random(d.colours * 1009 + i * 17), base = random(d.colours)() * 360; return hex((base + r() * 140) % 360, 0.45 + r() * 0.35, 0.4 + r() * 0.3); };
 
 // the frame between and around the cells: until a colour is picked, one that stands out from the background of the drawing
 export const frameColour = (d, dark = false) => d.frame || (dark ? '#dce8ef' : '#24404d');

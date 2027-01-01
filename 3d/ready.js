@@ -52,7 +52,7 @@ export const READY = [
     from: 'H05b', d: { frame: '#e9dcb4', tint: '#cdbb8a' },
     solid: { look: 'hollows', amounts: { hollows: 8 }, floor: 1.2 } },
   { id: 'sweep', t: 'Colour wheel', group: 2, use: 'A bold round piece of 300 mm for the wall.', how: 'Columns climb once around, from a warm morning to a deep night, and fall back in one step. It comes from the clock of the library. A clock hand would hit the columns, so this one is only a picture.', print: 'Too large for many printers in one piece. Easy when smaller.', look: [-1.35, 0.8],
-    from: 'H04', d: { frame: '#26323a', gap: 1.6, rim: 3 },
+    from: 'H04', d: { look: 'both', frame: '#26323a', gap: 1.6, rim: 3 },
     solid: { look: 'skyline', amounts: { skyline: 3 }, floor: 4, high: 'around', climb: 31, mixed: 0.05, tone: 'climb', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'] } },
   { id: 'sound', t: 'Honeycomb skyline', group: 2, use: 'Several side by side as a wall, or cut from wooden rods.', how: 'Wooden panels with blocks of many heights hang in music rooms, where they scatter sound. This borrows the look. What it does to the sound is not measured.', print: 'Easy, but uses much material.', look: [-1.15, 0.7],
     from: null, d: { shape: 'rect', w: 200, h: 200, skin: 'honey', count: 110, gap: 1, rim: 1, round: 4, frame: '#3b2a1c' },

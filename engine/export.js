@@ -5,14 +5,15 @@ const PX = 96 / 25.4;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const NS = 'http://www.w3.org/2000/svg';
 
-/** out: result of pattern(); opts.colour(i): fill of a piece; opts.frame: colour of the frame; for pieces, or both, it adds one shape below them, and without it only the pieces are there; opts.effects: { disp, turb } for pictures only */
-export const toSvg = (out, { w, h, look, colour = () => '#1F5F8B', frame = null, effects = null, pad = 0 }) => {
+/** out: result of pattern(); opts.colour(i): fill of a piece; opts.frame: colour of the frame; for pieces, or both, it adds one shape below them, and without it only the pieces are there; opts.ramp: [place from 0 to 1, colour] from the upper edge to the lower one, when the frame changes its colour; opts.effects: { disp, turb } for pictures only */
+export const toSvg = (out, { w, h, look, colour = () => '#1F5F8B', frame = null, ramp = null, effects = null, pad = 0 }) => {
   const cell = (c) => c.paths.map((p) => toPath(p, PX)).join(''), edge = out.region.map((r) => ringPath(r, PX)).join('');
-  let body;
+  let body; if (ramp && frame !== null) frame = 'url(#ramp)';
   if (look === 'frame') body = `<path id="frame" fill="${frame || '#000'}" fill-rule="evenodd" d="${edge}${out.cells.map(cell).join('')}"/>`;
   else if (look !== 'lines') body = `<g id="pieces" fill-rule="evenodd">\n${out.cells.map((c) => `<path id="piece-${c.i + 1}" fill="${colour(c.i)}" d="${cell(c)}"/>`).join('\n')}\n</g>`;
   else body = `<g fill="none" stroke="#000" stroke-width="0.3"><path id="outline" d="${edge}"/><path id="cuts" d="${out.lines.map(([a, b]) => `M${r3(a[0] * PX)} ${r3(a[1] * PX)}L${r3(b[0] * PX)} ${r3(b[1] * PX)}`).join('')}"/></g>`;
   if (frame && (look === 'pieces' || look === 'both')) body = `<path id="frame" fill="${frame}" fill-rule="evenodd" d="${edge}"/>\n${body}`;
+  if (frame === 'url(#ramp)' && look !== 'lines') body = `<defs><linearGradient id="ramp" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${r3(h * PX)}">${ramp.map(([t, c]) => `<stop offset="${r3(t)}" stop-color="${c}"/>`).join('')}</linearGradient></defs>\n${body}`;
   if (effects) body = `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${effects.turb / PX}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${effects.disp * PX}" xChannelSelector="R" yChannelSelector="G"/></filter>\n<g filter="url(#fx)">${body}</g>`;
   const W = w + 2 * pad, H = h + 2 * pad;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="${NS}" width="${r3(W)}mm" height="${r3(H)}mm" viewBox="${r3(-pad * PX)} ${r3(-pad * PX)} ${r3(W * PX)} ${r3(H * PX)}">\n${body}\n</svg>\n`;

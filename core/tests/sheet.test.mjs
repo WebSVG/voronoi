@@ -1,6 +1,6 @@
 // An object laid flat in 2D and rolled up in 3D is one design. Only wrapping changes it, going back and forth never does
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { pack, unpack, wasmCore } from '../../3d/job.js'; import { check, edit, keepSize, FLAT, FIRST, work, region, toFile, fromFile, toLink, fromLink, wear, shaped, bring, colour, climbs } from '../../app/design.js'; import { toSvg, toDxf, SKINS, toPoints, regionArea } from '../../engine/index.js';
+import { pack, unpack, wasmCore } from '../../3d/job.js'; import { check, edit, keepSize, FLAT, FIRST, work, region, toFile, fromFile, toLink, fromLink, wear, shaped, bring, colour, climbs, fromLibrary } from '../../app/design.js'; import { toSvg, toDxf, SKINS, toPoints, regionArea } from '../../engine/index.js';
 const core = await wasmCore(readFileSync(new URL('../../3d/core.wasm', import.meta.url))), on = (object, more = {}) => ({ ...FLAT, object, ...more }), J = JSON.stringify, over = (d) => check(JSON.parse(J(d)));
 const all = () => [{}, { skin: 'honey', count: 90 }, { skin: 'shatter', count: 70 }, { shape: 'round', follow: true }, { even: 8, density: 'top' }].flatMap((p) => ['vase', 'lamp'].map((o) => edit(edit(check({}), p), { solid: on(o) })));
 const moved = (d) => edit(d, { pts: d.pts.map((p, i) => i === 7 ? [(p[0] + 0.03) % 1, p[1] * 0.98] : p), edited: true });
@@ -26,3 +26,15 @@ test('same cell size: as many more as the surface grows, the others stay, in sma
 });
 test('never fewer than three cells around', () => { for (const a of all()) { const n = edit(a, { count: 2 }); assert.ok(n.pts.length > 2 && n.count > 2); unpack(core(pack(n))); } assert.ok(edit(edit(check({}), { count: 2 }), { solid: on('vase') }).pts.length > 2); });
 test('ready designs only say what is different', async () => { const { READY } = await import('../../3d/ready.js'); for (const x of READY.filter((x) => !x.from)) { const d = check(edit(check({ v: 2 }), { ...x.d, solid: x.solid })); assert.equal(!!d.flat, ['vase', 'lamp'].includes(x.solid.object), x.id); assert.equal(unpack(core(pack(d, 'stl'))).open, 0, x.id); } });
+test('2D has the colours of 3D, and the colours of the cells stay', async () => {
+  const { barRamp, colour, solidOf, work, frameColour } = await import('../../app/design.js'), { toSvg } = await import('../../engine/index.js'), { READY, design } = await import('../../3d/ready.js'), { readFile } = await import('node:fs/promises');
+  const raw = async (x) => x.from ? fromLibrary(JSON.parse(await readFile(new URL(`../../app/library/${x.from}.json`, import.meta.url))), x.from) : check({ v: 2 });
+  for (const x of READY.filter((x) => !['vase', 'lamp', 'ball'].includes(x.solid.object))) for (const object of ['vase', 'lamp']) for (const tone of ['own', 'climb']) {
+    const d0 = check(edit(await raw(x), { ...x.d, solid: x.solid })), d = check(edit(d0, { solid: { ...d0.solid, object, tone } })), k = [x.id, object, tone].join();
+    assert.equal(d.look, 'frame', k); assert.equal(!!barRamp(d), tone === 'climb', k); assert.deepEqual([d.palette, d.tint, d.colours], [d0.palette, d0.tint, d0.colours], k);
+    const svg = toSvg(work(d), { w: d.w, h: d.h, look: d.look, frame: frameColour(d), ramp: barRamp(d) }); assert.equal(svg.includes('<linearGradient'), tone === 'climb', k);
+    if (tone === 'climb') { const r = barRamp(d); assert.equal(r[0][1], d.solid.ramp.at(-1), k); if (object === 'lamp') assert.equal(r.at(-1)[1], d.solid.ramp[0], k); }
+    const closed = edit(d, { solid: { ...d.solid, net: 'pebbles' } }), many = new Set(closed.pts.map((_, i) => colour(closed)(i))); assert.equal(closed.look, 'both', k); assert.equal(barRamp(closed), null, k); if (tone === 'climb' || (d0.palette && d.count > 20)) assert.ok(many.size > 1, k);
+    const back = edit(d, { solid: d0.solid }); assert.deepEqual([back.look, back.pts, back.parts, back.areas], [d0.look, d0.pts, d0.parts, d0.areas], k); if (tone === 'climb') { const a = colour(d0), b = colour(edit(d, { solid: d0.solid })); assert.ok(d0.pts.every((_, i) => a(i) === b(i)), k); }
+  }
+});
