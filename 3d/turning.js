@@ -22,9 +22,9 @@ const fill = () => {
 };
 export const WAY = { flat: lift, vase: wrap, lamp: wrap, ball: fill };
 
-/** plays once. box gets the class 'made' at the end, where the real picture takes over. Returns stop() */
-export const play = (canvas, id, cells, ratio, wait = 0) => {
-  const box = canvas.parentElement; if (still()) { box.classList.add('made'); return () => {}; } box.classList.remove('made');
+/** plays once. asked: somebody pressed play, so it also moves when the system asks for less motion. box gets the class 'made' at the end, where the real picture takes over. Returns stop() */
+export const play = (canvas, id, cells, ratio, wait = 0, asked = false) => {
+  const box = canvas.parentElement; if (still() && !asked) { box.classList.add('made'); return () => {}; } box.classList.remove('made');
   const shape = WAY[id](cells, ratio, id), W = canvas.clientWidth, H = canvas.clientHeight, k = Math.min(2, devicePixelRatio || 1), g = canvas.getContext('2d'), from = performance.now() + wait + 350; let on = true; canvas.width = W * k; canvas.height = H * k; g.scale(k, k); g.strokeStyle = getComputedStyle(canvas).color; g.lineWidth = 1.3; g.lineJoin = 'round';
   const step = (now) => {
     if (!on) return; const t = Math.min(1, Math.max(0, (now - from) / LONG)); g.clearRect(0, 0, W, H);
