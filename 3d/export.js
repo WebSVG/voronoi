@@ -41,7 +41,7 @@ export const makeExport = (use) => {
       ${ROWS.map((t, i) => `<div role="row"><h3 role="rowheader">${t}</h3>${keys.map((k) => `<div role="cell">${mark(FORMATS[k].rows[i][0])}<span>${FORMATS[k].rows[i][1]}</span></div>`).join('')}</div>`).join('')}
       ${[['Good for', (k) => `<span>${FORMATS[k].use}</span>`], ['Opens in', (k) => `<span>${FORMATS[k].open}</span>`]].map(([t, f]) => `<div role="row"><h3 role="rowheader">${t}</h3>${keys.map((k) => `<div role="cell">${f(k)}</div>`).join('')}</div>`).join('')}
       <div role="row" class="xsave"><span role="rowheader" class="sr">Save</span>${keys.map((k) => `<div role="cell"><button class="b go" data-xsave="${k}" aria-label="Save ${FORMATS[k].t}${k === 'own' ? ', custom format' : ''}" disabled>Save</button></div>`).join('')}</div></div>
-      <p class="libsay" id="xsay" role="status"></p><p class="hint" id="xstep">${why ? `<b>STEP:</b> ${why}` : '<b>STEP is a trial.</b> It was not yet tested in a CAD program. Check one size there before you use the file.'}</p><p class="hint"><b>Design</b> is a custom file format of this editor. Keep one next to any other file, because only it can still be changed here.</p></div>`;
+      <p class="libsay" id="xsay" role="status"></p><p class="hint" id="xstep">${why ? `<b>STEP:</b> ${why}` : '<b>STEP is new.</b> Check one size in your CAD program before you use the file.'}</p><p class="hint"><b>Design</b> is a custom file format of this editor. Keep one next to any other file, because only it can still be changed here.</p></div>`;
   };
   const shown = (e) => { console.error(e); const s = $('#xsay') || byId('xs-step'); if (s && box.open) s.textContent = `This did not work: ${e.message}`; };
   box.addEventListener('click', async (e) => {

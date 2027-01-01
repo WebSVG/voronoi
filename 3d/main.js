@@ -47,7 +47,7 @@ const box = (k, name, more = '') => `<label class="c"><input type="checkbox" dat
 const tiles = (what, l, label, n) => `<div class="looks n${n}" role="group" aria-label="${label}">${Object.entries(l).map(([k, [t, p]]) => `<button class="t" data-${what}="${k}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${p}" fill="currentColor" fill-rule="evenodd"/></svg>${t}</button>`).join('')}</div>`;
 const seg = (what, l, label) => `<div class="seg" role="group" aria-label="${label}">${l.map(([v, t]) => `<button data-${what}="${v}">${t}</button>`).join('')}</div>`;
 const RAMPS = [...new Map(READY.filter((x) => x.solid.ramp).map((x) => [x.solid.ramp.join(), x])).values()].slice(-8);
-// id, name, controls, 'flat': only for a flat piece. 'start' is always in sight, 'export' is fixed at the bottom
+// id, name, controls, 'flat': only for a flat piece. 'start' is always in sight
 const SECTIONS = [
   ['start', 'Start', `${chooser('ready', 'Ready designs', 'Replace everything')}${row('count', 'Cells')}${row('gap', 'Bar width')}`],
   ['object', 'Object', `${tiles('object', PIECE, 'What the cells are made into', 3)}<div class="group" id="platebox">${chooser('shape', 'Outline', 'Another shape')}${row('floor', 'Floor')}<p class="hint" id="floorhint">This form or the rim needs a floor, so 1 mm is used.</p>${row('edge', 'Raised rim')}</div>
@@ -64,8 +64,8 @@ const SECTIONS = [
 ];
 const ICON3 = { start: ['M3 4H14V13H3ZM18 4H29V13H18ZM3 16H14V25H3ZM18 16H29V25H18Z', 0.25], object: ['M12 2H20Q19 8 24 12Q27 19 21 26H11Q5 19 8 12Q13 8 12 2Z', 0.25], form: ['M2 8Q6 24 16 24Q26 24 30 8L26 7Q23 18 16 18Q9 18 6 7Z', 0.25], pattern: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], surface: ['M1 24Q2 11 8 11Q14 11 15 24ZM17 24Q18 8 24 8Q30 8 31 24Z', 0.25], climb: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], colours: ['M16 3Q26 14 26 18A10 9 0 0 1 6 18Q6 14 16 3Z', 0.25], fine: ['M2 7H30M2 14H30M2 21H30M9 4V10M22 11V17M13 18V24', 0], extras: ['M13 3H19V11H27V17H19V25H13V17H5V11H13Z', 0.25], export: ['M16 3V17M10 12L16 18L22 12M4 19V25H28V19', 0] };
 const shade = (i) => i % 2 ? 'odd' : 'even', IDS = SECTIONS.map((s) => s[0]), ONLY = new Set(SECTIONS.filter((s) => s[3]).map((s) => s[0])), there = (id) => !ONLY.has(id) || !rolled(d);
-$('rail').innerHTML = SECTIONS.slice(0, -1).map(([id, t], i) => `<button id="rail-${id}" data-j="${id}" data-sec="${id}" class="${shade(i)}" title="${t}">${ico(ICON3[id][0], 25, 22, ICON3[id][1])}${id === 'climb' ? 'Highest' : t}</button>`).join('');
-$('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${shade(i)}" id="sec-${id}" data-sec="${id}">${['start', 'export'].includes(id) ? '' : `<div class="hdw"><h2><button class="hd" data-open="${id}" aria-expanded="false" aria-controls="bd-${id}">${ico(ICON3[id][0], 22, 19, ICON3[id][1])}${t}<span class="sum" id="sum-${id}"></span></button></h2></div>`}<div class="bd" id="bd-${id}">${b}</div></section>`).join('');
+$('rail').innerHTML = SECTIONS.map(([id, t], i) => `<button id="rail-${id}" data-j="${id}" data-sec="${id}" class="${shade(i)}" title="${t}">${ico(ICON3[id][0], 25, 22, ICON3[id][1])}${id === 'climb' ? 'Highest' : t}</button>`).join('');
+$('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${shade(i)}" id="sec-${id}" data-sec="${id}">${id === 'start' ? '' : `<div class="hdw"><h2><button class="hd" data-open="${id}" aria-expanded="false" aria-controls="bd-${id}">${ico(ICON3[id][0], 22, 19, ICON3[id][1])}${t}<span class="sum" id="sum-${id}"></span></button></h2></div>`}<div class="bd" id="bd-${id}">${b}</div></section>`).join('');
 
 // ---- the design ----
 let d = valid(parse(read('design'))) || valid({}), hand = 'turn', plain = !!parse(read('plain')), exact = !!parse(read('exact')), s = solidOf(d); try { localStorage.removeItem('voronoi:three'); } catch { /* private window */ }
@@ -86,7 +86,7 @@ const sync = () => {
   const l = inks(d), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (climbing(d) ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
   for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['object', s.object], ['net', s.net], ['small', s.small], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
   $('check-plain').checked = plain; $('check-exact').checked = exact; document.body.classList.toggle('exact', exact); all('.n').forEach((e) => { e.readOnly = !exact; e.tabIndex = exact ? 0 : -1; }); $('check-stand').checked = s.stand; $('check-twin').checked = s.twin > 0 && s.net === 'open';
-  const sum = { object: object ? `${PIECE[s.object][0]}, ${mm(sizesOf(s).h)} mm high` : `Flat, ${shapeName(d)}`, form: s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`, pattern: d.skin ? patternOf(d.skin).t : 'Free cells', surface: object ? twinOf(d) ? `Double net, ${mm(twinOf(d))} mm` : NET[s.net][0] : LOOK[s.look][0], climb: level ? 'Level' : `${HIGH[s.high][0]}, ${mm(s.climb)} mm`, colours: s.tone === 'own' ? 'Of the drawing' : 'Low to high', fine: `Evenness, roundness`, extras: few([twinOf(d) && 'Double net', exact && 'numbers', plain && 'grey', !object && s.stand && 'upright']) || (object ? 'Double net, numbers' : 'Exact numbers, grey') }; for (const k in sum) $('sum-' + k).textContent = sum[k];
+  const sum = { object: object ? `${PIECE[s.object][0]}, ${mm(sizesOf(s).h)} mm high` : `Flat, ${shapeName(d)}`, form: s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`, pattern: d.skin ? patternOf(d.skin).t : 'Free cells', surface: object ? twinOf(d) ? `Double net, ${mm(twinOf(d))} mm` : NET[s.net][0] : LOOK[s.look][0], climb: level ? 'Level' : `${HIGH[s.high][0]}, ${mm(s.climb)} mm`, colours: s.tone === 'own' ? 'Of the drawing' : 'Low to high', fine: `Evenness, roundness`, export: 'STEP, 3MF, STL', extras: few([twinOf(d) && 'Double net', exact && 'numbers', plain && 'grey', !object && s.stand && 'upright']) || (object ? 'Double net, numbers' : 'Exact numbers, grey') }; for (const k in sum) $('sum-' + k).textContent = sum[k];
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length;
 };
 
@@ -163,22 +163,22 @@ const exporter = makeExport({
   save: async (kind, x) => {
     if (kind === 'own') { give(fileName(x.d, 'json'), new Blob([toFile(x.d)], { type: 'application/json' })); return 'Design saved. Open it again in 2D, under More.'; }
     const { file } = await writer.ask('file', { kind }), open = x.facts.open; give(fileName(x.d, { mf: '3mf', stl: 'stl', step: 'step' }[kind]), new Blob([file], { type: { mf: 'model/3mf', stl: 'model/stl', step: 'model/step' }[kind] }));
-    return `${{ mf: '3MF', stl: 'STL', step: 'STEP' }[kind]} saved. ${kind === 'step' ? 'It is a trial, so check one size in your CAD program first.' : open ? `The shape is not fully closed, ${open} edges are open. Your slicer may have to repair it.` : 'The shape is closed.'}${kind === 'stl' ? ' Choose mm when you open it.' : ''}`;
+    return `${{ mf: '3MF', stl: 'STL', step: 'STEP' }[kind]} saved. ${kind === 'step' ? 'It is new, so check one size in your CAD program first.' : open ? `The shape is not fully closed, ${open} edges are open. Your slicer may have to repair it.` : 'The shape is closed.'}${kind === 'stl' ? ' Choose mm when you open it.' : ''}`;
   }
 });
 
 // ---- one open section at a time. Beside the picture and on a phone it is a list, below the picture the sections are tabs ----
 const panel = $('panel'), { phone, low, below: tabs, show: showMode, pick: pickMode } = globalThis.voronoiControls; let here = '', tab = 'start';
 const arrange = () => {
-  showMode(); const below = tabs(), save = $('save'), out = $('sec-export'); if (below && here) tab = here; if (!there(tab)) tab = 'object'; if (below) here = tab === 'start' ? '' : tab; if (!there(here)) here = '';
-  if (below === save.contains(out)) below ? panel.append(out) : save.prepend(out); document.body.classList.toggle('list', !below);
+  showMode(); const below = tabs(); if (below && here) tab = here; if (!there(tab)) tab = 'object'; if (below) here = tab === 'start' ? '' : tab; if (!there(here)) here = '';
+  document.body.classList.toggle('list', !below);
   IDS.filter(there).forEach((id, i) => { for (const e of [$('sec-' + id), $('rail-' + id)]) if (e) { e.classList.toggle('odd', i % 2 > 0); e.classList.toggle('even', i % 2 === 0); } });
   for (const id of IDS) { const on = below ? id === tab : id === 'start' || id === here; $('bd-' + id).hidden = !on; $('sec-' + id).classList.toggle('on', on && id !== (below ? '' : 'start')); all(`[data-open=${id}]`).forEach((b) => b.setAttribute('aria-expanded', on)); const r = $('rail-' + id); if (r) { r.style.setProperty('--v', id === tab ? 1 : 0); r.classList.toggle('in', id === tab); } }
 };
 // the line that was tapped stays under the finger, unless its section would then be cut off
 const open = (id, on, from) => {
   const was = from?.getBoundingClientRect().top; here = on && id !== 'start' ? id : ''; if (on || tab === id) tab = on ? id : 'start'; arrange(); if (here === 'export') exporter.section(); else exporter.stop();
-  if (tabs() || id === 'export' || !from) return; const b = panel.getBoundingClientRect(); panel.scrollTop += from.getBoundingClientRect().top - was; const q = $('sec-' + id).getBoundingClientRect(); if (q.bottom > b.bottom) panel.scrollTop += Math.min(q.bottom - b.bottom, q.top - b.top); if (q.top < b.top) panel.scrollTop += q.top - b.top;
+  if (tabs() || !from) return; const b = panel.getBoundingClientRect(); panel.scrollTop += from.getBoundingClientRect().top - was; const q = $('sec-' + id).getBoundingClientRect(); if (q.bottom > b.bottom) panel.scrollTop += Math.min(q.bottom - b.bottom, q.top - b.top); if (q.top < b.top) panel.scrollTop += q.top - b.top;
 };
 addEventListener('resize', arrange);
 document.addEventListener('keydown', (e) => {
@@ -195,7 +195,7 @@ const guide = makeTour({ $, open, isOpen: (id) => tabs() ? tab === id : id === '
   ['colours', 'Colour it', 'Keep the colours of the drawing, or let them change from low to high.'],
   ['#move', 'Look around', 'Drag to turn the shape. Choose Move to push it aside instead. Zoom with the buttons, the mouse wheel or two fingers. Reset brings it back. Cut opens the shape along X, Y or Z.'],
   ['.modes', 'Move the controls', 'They are at the side or below the shape, the same as in 2D.'],
-  ['#save', 'Save your file', 'Export shows every format on your own shape. A full page tells you what each one keeps and loses, before you save.', null, true]
+  ['export', 'Save your file', 'Export shows every format on your own shape. A full page tells you what each one keeps and loses, before you save.', null, true]
 ] });
 document.querySelector('[data-do=guide]').addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); guide(); });
 
