@@ -47,6 +47,12 @@ pub struct Exact {
 fn add(a: P3, b: P3, f: f64) -> P3 {
     [a[0] + b[0] * f, a[1] + b[1] * f, a[2] + b[2] * f]
 }
+/// how far p is from the line through a and b
+fn beside(p: P3, a: P3, b: P3) -> f64 {
+    let (d, v) = (add(b, a, -1.0), add(p, a, -1.0));
+    let t = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).max(1e-30);
+    far(v, d.map(|x| x * t))
+}
 fn mix(a: P3, b: P3, t: f64) -> P3 {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
 }
@@ -659,7 +665,7 @@ impl Solid {
             while let Some(&(t1, b, deep)) = todo.last() {
                 let (t0, a) = l[l.len() - 1];
                 let (p, q) = (points[a as usize], points[b as usize]);
-                let off = if matches!(e.path, Path::Line(..)) { 0.0 } else { [0.25, 0.5, 0.75].iter().map(|f| far(e.path.at(&self.roll, t0 + (t1 - t0) * f), mix(p, q, *f))).fold(0.0, f64::max) };
+                let off = if matches!(e.path, Path::Line(..)) { 0.0 } else { [0.25, 0.5, 0.75].iter().map(|f| beside(e.path.at(&self.roll, t0 + (t1 - t0) * f), p, q)).fold(0.0, f64::max) };
                 if off > most && deep < 12 {
                     points.push(e.path.at(&self.roll, (t0 + t1) / 2.0));
                     todo.last_mut().unwrap().2 += 1;
@@ -723,13 +729,12 @@ impl Solid {
         // how far a flat triangle is from the surface. A shift along the surface is no error
         let off = |p: P2, q: P3| {
             let d = add(place(p), q, -1.0);
-            match f.on {
-                Surface::Turned(_) => {
-                    let n = self.faces_at(f, [p[0] / wide, p[1]]);
-                    (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]).abs()
-                }
-                _ => far(d, [0.0; 3]),
+            let all = far(d, [0.0; 3]);
+            if all <= most {
+                return all;
             }
+            let n = self.faces_at(f, [p[0] / wide, p[1]]);
+            (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]).abs()
         };
         flip(&mut tri, &at, &edge);
         if !matches!(f.on, Surface::Level(_)) {

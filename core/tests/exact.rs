@@ -131,3 +131,22 @@ fn regular_and_wild() {
     bad.iter().for_each(|b| println!("{b}"));
     assert!(bad.is_empty(), "{} are wrong", bad.len());
 }
+/// how many triangles and how long, next to `roll.rs`: cargo test --release --test exact speed -- --nocapture --ignored
+#[test]
+#[ignore]
+fn speed() {
+    for error in [0.2, 0.05, 0.01] {
+        let (w, h, form) = (84.0, 124.0, [0.72, 0.36, 0.34]);
+        let j = roll::Job { kind: 1, form, w, tall: h, open: false, bar: 2.8, wall: 2.4, face: 0, amount: 0.0, round: 0.6, error, cells: roll::Cells::Free { n: 150, even: 4, small: 0.0, seed: 1 } };
+        let t = std::time::Instant::now();
+        let a = roll::build(&j).unwrap().0;
+        println!("{error} mm, roll.rs: {} triangles, {:?}", a.idx.len() / 3, t.elapsed());
+        let (_, strip, s) = roll::rolled(&j);
+        for gap in [0.0, 5.0] {
+            let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
+            let t = std::time::Instant::now();
+            let m = solid(&Exact { kind: 1, w, h, form, open: false, sites, bar: 2.8, wall: 2.4, gap, round: 0.6, name: "test".into() }).unwrap().mesh(error).0;
+            println!("{error} mm, gap {gap}: {} triangles, {:?}", m.idx.len() / 3, t.elapsed());
+        }
+    }
+}

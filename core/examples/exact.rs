@@ -14,7 +14,7 @@ fn main() {
             let t2 = t.elapsed();
             let (m, found) = s.mesh(0.05);
             let t3 = t.elapsed();
-            let fine = s.mesh(0.002).0;
+            let fine = s.mesh(0.01).0;
             let name = format!("{name}-{}", if gap > 0.0 { "double" } else { "single" });
             let volume = |m: &voronoi_core::Mesh| -> f64 { m.idx.chunks_exact(3).map(|t| { let p = [0, 1, 2].map(|k| { let i = t[k] as usize * 3; [0, 1, 2].map(|e| m.pos[i + e] as f64) }); (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6.0 }).sum() };
             println!("{name}: {} openings, {} windows, {} faces, STEP {} kB, {} triangles, {} points, error {:.4}, {} open edges, {:.1} mm3, {:.1} when fine; {t1:?} solid, {t2:?} with STEP, {:?} with mesh", s.openings, s.windows, s.faces.len(), f.len() / 1000, m.idx.len() / 3, found.points, found.error, m.open_edges(), volume(&m), volume(&fine), t3);
