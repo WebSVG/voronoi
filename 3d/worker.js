@@ -31,7 +31,7 @@ const jobs = {
   async shape({ design, patch, dark }) {
     const t = performance.now(); if (design) d = check(design) || check({}); if (patch) d = edit(d, patch);
     const { m, out } = await build(d, dark); kept = { pos: solidOf(d).tone === 'climb' && rolled(d) ? m.pos.slice() : { length: m.pos.length }, runs: m.runs };
-    return [{ design: d, ...out, ms: performance.now() - t }, all(out)];
+    return [{ design: d, deep: m.became && { became: m.became, foamAt: m.foamAt, most: m.most }, ...out, ms: performance.now() - t }, all(out)];
   },
   // another design, only for a small picture
   async other({ design, patch, dark, what, error }) { const n = check(design), { out } = await build(patch ? edit(n, patch) : n, dark, what, error); return [out, all(out)]; },

@@ -34,3 +34,8 @@ test('a ball of foam is closed, has its width, and can be a STEP file', () => {
   for (const w of [40, 160]) for (const skin of [1.2, 4]) for (const count of [3, 60, 250]) for (const gap of [0, 2.4]) for (const round of [0, 100]) { const d = on(edit(base, { count, gap, round }), { object: 'ball', net: 'pebbles', dims: { ball: { w, skin } } }), m = unpack(core(pack(d, 'shape', 0.2))), what = [w, skin, count, gap, round].join(' '); assert.equal(m.open, 0, what); assert.ok(volume(m) > 0, what); size(m).forEach((v) => near(v, w, 0.02, what)); }
   step(on(base, { object: 'ball' })); assert.throws(() => unpack(core(pack(on(edit(base, { count: 250, gap: 5 }), { object: 'ball', dims: { ball: { w: 40 } } })))), /No cell is open/);
 });
+test('depth leads from one net over two nets to foam, closed all the way, and the outside keeps its cells', () => {
+  for (const object of IDS) for (const skin of [null, 'honey']) { const d = (twin) => on(edit(base, { count: 120, gap: 1.6, skin }), { object, twin, wall: 1.6, dims: { vase: { neck: 60, w: 110 } } }), seen = [], size0 = size(unpack(core(pack(d(0))))); let last = 0;
+    for (const twin of [0, 1, 3, 5, 8, 12, 60]) { const m = unpack(core(pack(d(twin), 'shape', 0.2))), what = [object, skin, twin, m.became].join(' '); seen.push(m.became); assert.equal(m.open, 0, what); assert.equal(m.became === 'foam', twinOf(d(twin)) >= m.foamAt, what); near(m.most, room(d(twin)), 0.02, what); size(m).forEach((v, i) => near(v, size0[i], 0.01, what)); const v = volume(m); assert.ok(v > last * 0.9, what); last = v; }
+    assert.deepEqual([...new Set(seen)], ['net', 'double', 'foam']); step(d(12)); }
+});

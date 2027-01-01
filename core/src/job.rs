@@ -12,7 +12,7 @@
 //!
 //! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file, 7 exact shape, 8 exact STL file), kind, its three numbers, w, height,
 //! no floor, bar, wall, surface, amount, round, largest error,
-//! the space to a second net inside or 0, then 0, how many, how even, small, seed,
+//! the space behind the first net or 0, then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //!
 //! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
@@ -20,13 +20,15 @@
 //!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
-//!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges
+//!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges.
+//!   An open net around an object ends with what it became (u32: 0 one net, 1 two nets, 2 foam), and as f32 the space behind
+//!   the first net from which there is foam, and the largest space
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
 //! - kind 3, STEP file: count bytes, faces, points
 //! - kind 0, a problem: count bytes of text
 
 use crate::exact::{self, Exact};
-use crate::{flat, foam};
+use crate::{flat, foam::{self, Kind}};
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
 use crate::roll::{self, Cells};
 use crate::Mesh;
@@ -119,17 +121,36 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     }
     let stl = what == 4 || what == 8;
     // the inside of a closed wall is only as exact as asked for in `exact.rs`
-    if what != 5 && gap == 0.0 && (face == 0 || what < 5) {
-        return answer(&roll::build(&job)?.0, stl, what > 5);
+    if what != 5 && face != 0 && what < 5 {
+        return answer(&roll::build(&job)?.0, stl, false);
     }
     // the same cells as on the screen, now as faces and edges
     let (_, strip, s) = roll::rolled(&job);
     let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
-    let solid = exact::solid(&Exact { kind, w, h: tall, form, open, sites, bar, wall, gap, round, face, amount, name: "voronoi".into() })?;
-    if what != 5 {
-        return answer(&solid.mesh(error).0, stl, what > 5);
+    let e = Exact { kind, w, h: tall, form, open, sites, bar, wall, gap: 0.0, round, face, amount, name: "voronoi".into() };
+    if face != 0 {
+        let solid = exact::solid(&e)?;
+        return if what == 5 { Ok(step(&solid)) } else { answer(&solid.mesh(error).0, stl, what > 5) };
     }
-    Ok(step(&solid))
+    // one net, two nets or foam. One net alone is quicker in `roll.rs`, and as exact
+    let most = foam::deepest(&e) - 2.0 * wall;
+    let (shape, became) = if gap == 0.0 && what != 5 {
+        (roll::build(&job)?.0, Kind::Net)
+    } else {
+        let (solid, became) = foam::deep(&e, 2.0 * wall + gap.min(most), match job.cells { Cells::Free { seed, .. } => seed, _ => 1 })?;
+        if what == 5 {
+            return Ok(step(&solid));
+        }
+        (solid.mesh(error).0, became)
+    };
+    let mut o = answer(&shape, stl, what > 5)?;
+    if !stl {
+        o.extend((became as u32).to_le_bytes());
+        for v in [foam::starts(&e) - 2.0 * wall, most] {
+            o.extend((v as f32).to_le_bytes());
+        }
+    }
+    Ok(o)
 }
 fn step(s: &exact::Solid) -> Vec<u8> {
     let (f, n) = (s.step(), s.counts());
