@@ -20,6 +20,10 @@ export const barOf = (d) => into(Math.max(LEAST, d.gap), OBJECTS[solidOf(d).obje
 /** how much space there is behind the first net, and how much of it is used: 0 for one net, then a second net, then foam. Without Auto the core keeps it within its limits. Less than 1 mm would close when it is printed */
 export const room = (d) => { const s = solidOf(d); return s.object === 'flat' || isFoam(s.object) ? 0 : Math.min(60, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall)); };
 export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || isFoam(s.object) || s.net !== 'open' || (!s.twin && s.inside === 'auto')) return 0; if (s.inside !== 'auto') return s.twin; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
+/** the limits of the depth without Auto. None while they are not known, or when the choice doesn't fit and Auto helps out. deep: what the last shape said */
+export const spanIn = (s, deep, k = s.inside) => k === 'auto' ? null : deep?.spans?.[k];
+export const within = (v, l) => l ? Math.min(l[1], Math.max(l[0], v)) : v;
+export const depthIn = (d, deep) => { const s = solidOf(d), l = spanIn(s, deep); return s.inside === 'auto' ? twinOf(d) : l || !deep ? within(s.twin, l) : Math.min(s.twin, room(d)); };
 // the cells of a pattern on the strip that goes around, as parts of a full turn and of the height
 const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed }).filter(([x, y]) => x >= 0 && x < W && y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
 const around = (d, what, error) => {

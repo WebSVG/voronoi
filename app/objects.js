@@ -17,7 +17,7 @@ export const bodyOf = (id, m) => {
   if (id === 'vase') { const w = Math.max(m.w, m.neck); return [w, m.h, [0.72, Math.max(0.12, m.neck / w), m.at / 100]]; }
   const f = (t) => m.low + (m.top - m.low) * t + m.belly * 8 * t * (1 - t), w = Math.max(...Array.from({ length: 41 }, (_, i) => f(i / 40))); return [w, m.h, [m.low / w, m.top / w, 2 * m.belly / w]];
 };
-const radius = (kind, t, [a, b, c]) => { const s = (x) => x * x * (3 - 2 * x); return kind === 1 ? (t < c ? a + (1 - a) * s(t / c) : 1 + (b - 1) * s((t - c) / (1 - c))) : a + (b - a) * t + c * 4 * t * (1 - t); };
+export const radius = (kind, t, [a, b, c]) => { const s = (x) => x * x * (3 - 2 * x); return kind === 1 ? (t < c ? a + (1 - a) * s(t / c) : 1 + (b - 1) * s((t - c) / (1 - c))) : a + (b - a) * t + c * 4 * t * (1 - t); };
 /** the largest space in mm of space behind the first net, up to a hole of 4 mm in the middle */
 export const deepest = (id, [w, h, form], wall) => { const { kind } = OBJECTS[id], r = (t) => w / 2 * radius(kind, t, form); let most = Infinity; for (let i = 0; i < 200; i++) { const a = r(i / 200), b = r((i + 1) / 200); most = Math.min(most, (Math.min(a, b) - 2) / Math.hypot(1, (b - a) * 200 / h)); } return Math.floor((most - 2 * wall) * 10) / 10; };
 /** the height of the strip that goes once around, as a part of its width: its cells keep their angles */

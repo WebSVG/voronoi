@@ -6,7 +6,7 @@ import { RoomEnvironment } from './three/RoomEnvironment.js';
 const SIZE = 100; // every shape is drawn at this size, so light and shadow fit both a ring and a door
 const FROM = { start: [-0.95, 0.72], front: [-Math.PI / 2, 0.05], side: [0, 0.05], top: [-Math.PI / 2, Math.PI / 2 - 0.001] };
 
-/** canvas; returns { show, colours, plain, dark, hand, zoom, look, draw, size, cut, picture, time } */
+/** canvas; returns { show, frame, hold, at, back, eye, after, colours, plain, dark, hand, zoom, look, draw, size, cut, picture, time } */
 export const makeViewer = (canvas) => {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, 5, 2000); cam.up.set(0, 0, 1);
   r.toneMapping = T.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false;
@@ -29,12 +29,12 @@ export const makeViewer = (canvas) => {
   // faces share no points with each other, so a side that belongs to one triangle only is the rim of a face
   const rims = (g) => { const i = g.index.array, n = g.attributes.position.count, seen = new Map(), key = (a, b) => Math.min(a, b) * n + Math.max(a, b); for (let t = 0; t < i.length; t += 3) for (let k = 0; k < 3; k++) { const a = i[t + k], b = i[t + (k + 1) % 3], q = key(a, b); if (seen.has(q)) seen.set(q, null); else seen.set(q, [a, b]); } const o = new T.BufferGeometry(); o.setAttribute('position', g.attributes.position); o.setIndex([...seen.values()].filter(Boolean).flat()); return o; };
   const dress = (g, s) => { body.geometry = wire.geometry = g; body.material = s.grey || bare ? (s.flat ? greyed : grey) : s.flat ? faced : tinted; wire.visible = s.lines === 'tri'; border.visible = s.lines === 'face'; if (border.visible) { g.userData.border ||= rims(g); border.geometry = g.userData.border; } };
-  let cutAt = null, bare = false;
-  const place = () => { for (const m of extra) m.visible = !!cutAt; for (const m of [tinted, grey]) { m.clippingPlanes = cutAt ? [plane] : null; m.clipShadows = true; m.side = cutAt ? T.DoubleSide : T.FrontSide; m.needsUpdate = true; } r.shadowMap.needsUpdate = true; if (!cutAt) return; const a = 'xyz'.indexOf(cutAt.axis), side = cutAt.side, lo = box.min.getComponent(a), hi = box.max.getComponent(a), at = lo + (hi - lo) * Math.min(0.999, Math.max(0.001, cutAt.at)), n = new T.Vector3().setComponent(a, side), mid = box.getCenter(new T.Vector3()).setComponent(a, at); plane.normal.copy(n); plane.constant = -side * at;
+  let cutAt = null, bare = false, held = 0, after = null; // held: the scale stays, so that a size that grows is seen to grow
+  const place = () => { for (const m of extra) m.visible = !!cutAt && !(cutAt.mid && (m === shade || m === edge)); for (const m of [tinted, grey]) { m.clippingPlanes = cutAt ? [plane] : null; m.clipShadows = true; m.side = cutAt ? T.DoubleSide : T.FrontSide; m.needsUpdate = true; } r.shadowMap.needsUpdate = true; if (!cutAt) return; const a = 'xyz'.indexOf(cutAt.axis), side = cutAt.side, lo = box.min.getComponent(a), hi = box.max.getComponent(a), at = cutAt.mid ? 0 : lo + (hi - lo) * Math.min(0.999, Math.max(0.001, cutAt.at)), n = new T.Vector3().setComponent(a, side), mid = box.getCenter(new T.Vector3()).setComponent(a, at); plane.normal.copy(n); plane.constant = -side * at;
     const w = box.getSize(new T.Vector3()), [p, q] = a === 0 ? [w.y, w.z] : a === 1 ? [w.x, w.z] : [w.x, w.y]; for (const m of [cap, shade, edge]) { m.position.copy(mid); m.rotation.set(0, 0, 0); if (a === 0) m.rotation.set(Math.PI / 2, Math.PI / 2, 0, 'YXZ'); if (a === 1) m.rotation.x = Math.PI / 2; m.scale.set(p * 1.15, q * (a === 2 ? 1.15 : 1.08), 1); } for (const m of marks) { m.geometry = body.geometry; m.scale.copy(body.scale); } };
   const turn = new OrbitControls(cam, canvas); turn.enableDamping = false; turn.minDistance = 25; turn.maxDistance = 1200; turn.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.PAN };
   let asked = false, from = 'start', box = new T.Box3(), touched = false;
-  const now = () => r.render(scene, cam), draw = () => { if (asked) return; asked = true; requestAnimationFrame(() => { asked = false; now(); }); };
+  const now = () => { r.render(scene, cam); after?.(); }, draw = () => { if (asked) return; asked = true; requestAnimationFrame(() => { asked = false; now(); }); };
   turn.addEventListener('change', draw); turn.addEventListener('start', () => { touched = true; });
 
   // a small box around a place of the surface for a close-up: half way up on the side that faces the viewer, or on top of a flat piece
@@ -50,6 +50,8 @@ export const makeViewer = (canvas) => {
     for (let k = 0; k < 8; k++) { const p = new T.Vector3(k & 1 ? box2.max.x : box2.min.x, k & 2 ? box2.max.y : box2.min.y, k & 4 ? box2.max.z : box2.min.z).sub(mid); far = Math.max(far, p.dot(dir) + Math.max(Math.abs(p.dot(side)) / tx, Math.abs(p.dot(up)) / ty)); }
     turn.target.copy(mid); cam.position.copy(mid).addScaledVector(dir, far * 1.12); turn.update(); draw();
   };
+  // between mm and the screen, for a drawing on top of the picture
+  const pt = new T.Vector3(), ray = new T.Raycaster(), upright = new T.Plane(new T.Vector3(0, 1, 0), 0), eye = () => { const v = cam.position.clone().sub(turn.target); return { az: Math.atan2(v.y, v.x), el: Math.atan2(v.z, Math.hypot(v.x, v.y)) }; };
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (touched) now(); else { look(); now(); } };
   return {
     look, draw, size,
@@ -58,14 +60,22 @@ export const makeViewer = (canvas) => {
     zoom(k) { touched = true; const to = cam.position.clone().sub(turn.target); cam.position.copy(turn.target).addScaledVector(to, Math.min(1200, Math.max(25, to.length() / k)) / to.length()); turn.update(); draw(); },
     /** style: { grey, flat: every triangle for itself, lines: 'tri' or 'face' }. pos: x, y, z of each point in mm; nor: its direction, 4 bytes; col: its linear red, green and blue; idx: 3 points for each triangle */
     show({ pos, nor, col, idx, size: mm }, style = {}) {
-      const g = new T.BufferGeometry(), k = SIZE / Math.max(mm.w, mm.h);
+      const g = new T.BufferGeometry(), k = held || SIZE / Math.max(mm.w, mm.h);
       g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 4, true)); g.setIndex(new T.BufferAttribute(idx, 1)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
       body.geometry.userData.border?.dispose(); body.geometry.dispose(); dress(g, style); wire.scale.setScalar(k); border.scale.setScalar(k); body.visible = true; body.scale.setScalar(k); box = g.boundingBox.clone(); box.min.multiplyScalar(k); box.max.multiplyScalar(k); ground.position.z = -0.02; r.shadowMap.needsUpdate = true;
       place(); if (touched) draw(); else look();
       const b = g.boundingBox; return [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
     },
+    /** called after every picture, in the same frame */
+    after(f) { after = f; },
+    /** frame([az, el], near, lift): look at the whole shape from there. Its scale then stays for the next ones. hold(0): the next one fits again */
+    frame(way, near, lift) { const g = body.geometry.boundingBox, v = g.getSize(new T.Vector3()), k = held = SIZE / Math.max(v.x, v.y, v.z); for (const m of [body, wire, border]) m.scale.setScalar(k); box.copy(g); box.min.multiplyScalar(k); box.max.multiplyScalar(k); place(); look(way); this.zoom(near); turn.target.z += lift; cam.position.z += lift; turn.update(); },
+    hold(k) { held = k; }, get span() { return SIZE / body.scale.x; },
+    eye, at(x, y, z) { pt.set(x, y, z).multiplyScalar(body.scale.x).project(cam); return [(pt.x + 1) / 2 * canvas.clientWidth, (1 - pt.y) / 2 * canvas.clientHeight]; },
+    /** a place on the screen as [x, z] in mm on the upright plane through the middle */
+    back(x, y) { ray.setFromCamera({ x: x / canvas.clientWidth * 2 - 1, y: 1 - y / canvas.clientHeight * 2 }, cam); return ray.ray.intersectPlane(upright, pt) ? [pt.x / body.scale.x, pt.z / body.scale.x] : null; },
     colours(col) { body.geometry.setAttribute('color', new T.BufferAttribute(col, 3)); draw(); },
-    /** cut({ axis: 'x', at: 0..1, side: 1 or -1 }) or cut(null). Without a side, the half that faces you goes. Returns the side */
+    /** cut({ axis: 'x', at: 0..1, side: 1 or -1 }) or cut(null). mid: through the middle axis, without the sheet. Without a side, the half that faces you goes. Returns the side */
     cut(c) { if (c && !c.side) c = { ...c, side: cam.position['xyz'.indexOf(c.axis) === 0 ? 'x' : c.axis] > turn.target[c.axis] ? -1 : 1 }; cutAt = c; place(); draw(); return c?.side; },
     plain(on) { bare = on; body.material = on ? grey : tinted; draw(); },
     dark(on) { ground.material.opacity = on ? 0.45 : 0.2; draw(); },

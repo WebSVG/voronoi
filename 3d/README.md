@@ -9,6 +9,8 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 | `job.js` | The bytes that go to the core and come back. The other side is `../core/src/job.rs` |
 | `viewer.js` | Our layer around three.js. Nothing else on the page calls three.js |
 | `export.js` | The export: small pictures in the menu, and the full page that compares the formats |
+| `studio.js` | The full page for the object: choose one, and change its sizes with sliders or on the drawing. It works on a copy of the design until Done |
+| `drawing.js` | The drawing with measures on the cut, as SVG. It gets places on the screen from the viewer and is painted in the same frame as the object |
 | `three-mf.js` | Writes a 3MF file |
 | `ready.js`, `ready/` | The 27 ready designs in 3D and their pictures, with licence CC0 |
 | `../app/objects.js` | The vase and the lamp shade: their sizes and limits, CC0 |
