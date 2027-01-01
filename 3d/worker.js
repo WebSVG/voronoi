@@ -2,6 +2,7 @@
 import { check, edit, colour, frameColour, solidOf, linear } from '../app/design.js';
 import { random } from '../engine/index.js';
 import { pack, unpack, isFrame, wasmCore, rolled } from './job.js';
+import { isFoam } from '../app/objects.js';
 import { make3mf, makeStl, weld } from './three-mf.js';
 
 const core = fetch(new URL('core.wasm', import.meta.url)).then((r) => { if (!r.ok) throw new Error('The calculating part could not be loaded'); return r.arrayBuffer(); }).then(wasmCore); core.catch(() => {});
@@ -12,7 +13,7 @@ const paint = (d, { pos, runs }, dark) => {
   const s = solidOf(d), object = rolled(d), climb = object && s.tone === 'climb', col = new Float32Array(pos.length), of = object ? inkOf(d) : colour(d), frame = linear(frameColour(d, dark)), ramp = s.ramp.map(linear); let k = 0, lo = Infinity, hi = -Infinity;
   if (climb) for (let i = 2; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); }
   for (let r = 0; r < runs.length; r += 2) {
-    const bars = isFrame(runs[r]), end = k + runs[r + 1] * 3, high = climb && (!bars || s.net === 'open'), c = high ? null : bars ? frame : linear(of(runs[r]));
+    const bars = isFrame(runs[r]), end = k + runs[r + 1] * 3, high = climb && (!bars || s.net === 'open' || isFoam(s.object)), c = high ? null : bars ? frame : linear(of(runs[r]));
     for (; k < end; k += 3) { if (!high) { col[k] = c[0]; col[k + 1] = c[1]; col[k + 2] = c[2]; continue; } const t = (pos[k + 2] - lo) / (hi - lo || 1) * (ramp.length - 1), a = Math.min(ramp.length - 2, Math.floor(t)); for (let e = 0; e < 3; e++) col[k + e] = ramp[a][e] + (ramp[a + 1][e] - ramp[a][e]) * (t - a); }
   }
   return col;
@@ -20,7 +21,9 @@ const paint = (d, { pos, runs }, dark) => {
 // upright on its lower edge, only to look at
 const stand = ({ pos, nor }) => { let low = 1e9; for (let k = 1; k < pos.length; k += 3) low = Math.min(low, pos[k]); for (let k = 0, n = 0; k < pos.length; k += 3, n += 4) { const y = pos[k + 1], ny = nor[n + 1]; pos[k + 1] = -pos[k + 2]; pos[k + 2] = y - low; nor[n + 1] = -nor[n + 2]; nor[n + 2] = ny; } };
 const wide = (d, m) => { if (!rolled(d)) return { w: Math.max(d.w, d.h), h: 0 }; let w = 0, h = 0; for (let i = 0; i < m.pos.length; i += 3) { w = Math.max(w, Math.abs(m.pos[i]), Math.abs(m.pos[i + 1])); h = Math.max(h, m.pos[i + 2]); } return { w: w * 2, h }; };
-const build = async (d, dark, what, error) => { const m = unpack((await core)(pack(d, what, error))), col = paint(d, m, dark); if (solidOf(d).stand && !rolled(d)) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: wide(d, m) } }; };
+// the ball comes with its middle at 0, and everything else stands on 0
+const drop = ({ pos }) => { let low = Infinity; for (let k = 2; k < pos.length; k += 3) low = Math.min(low, pos[k]); for (let k = 2; k < pos.length; k += 3) pos[k] -= low; };
+const build = async (d, dark, what, error) => { const m = unpack((await core)(pack(d, what, error))); if (isFoam(solidOf(d).object)) drop(m); const col = paint(d, m, dark); if (solidOf(d).stand && !rolled(d)) stand(m); return { m, out: { pos: m.pos, nor: m.nor, idx: m.idx, col, size: wide(d, m) } }; };
 const all = ({ pos, nor, idx, col }) => [pos.buffer, nor.buffer, idx.buffer, col.buffer];
 
 let d = null, kept = null, files = null;

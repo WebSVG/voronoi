@@ -15,6 +15,9 @@
 //! the space to a second net inside or 0, then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //!
+//! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
+//! surface do nothing.
+//!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
 //!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges
@@ -23,7 +26,7 @@
 //! - kind 0, a problem: count bytes of text
 
 use crate::exact::{self, Exact};
-use crate::flat;
+use crate::{flat, foam};
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
 use crate::roll::{self, Cells};
 use crate::Mesh;
@@ -101,6 +104,15 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     } else {
         Cells::Free { n: i.num()?.clamp(3.0, 2000.0) as usize, even: i.num()?.clamp(0.0, 20.0) as usize, small: i.num()?.clamp(-1.0, 1.0), seed: i.num()? as u32 }
     };
+    if kind == 3 {
+        let (n, even, seed) = match &cells {
+            Cells::Free { n, even, seed, .. } => (*n, *even, *seed),
+            Cells::Own(l) => (l.len(), 4, 1),
+        };
+        let sites = foam::spread(w / 2.0, n.clamp(12, 250), (1 + even * 3).min(20), seed);
+        let solid = foam::ball(&foam::Ball { r: w / 2.0, sites, bar, skin: form[0], round, name: "voronoi".into() })?;
+        return if what == 5 { Ok(step(&solid)) } else { answer(&solid.mesh(error).0, what == 4 || what == 8, what > 5) };
+    }
     let job = roll::Job { kind, form, w, tall, open, bar, wall, face, amount, round, error, cells };
     if face != 0 && gap > 0.0 {
         return Err("Only an open net can be a double net".into());

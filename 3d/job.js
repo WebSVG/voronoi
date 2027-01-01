@@ -1,6 +1,6 @@
 // The bytes that go to the core and come back. The other side is core/src/job.rs, keep both the same.
 import { work, region, solidOf, sizesOf, AMOUNT, ONE3 } from '../app/design.js';
-import { OBJECTS, bodyOf, stripOf, deepest } from '../app/objects.js';
+import { OBJECTS, bodyOf, stripOf, deepest, isFoam } from '../app/objects.js';
 import { toPoints, inset, placeSkin } from '../engine/index.js';
 
 const FRAME = 0xffffffff;
@@ -14,15 +14,18 @@ export const rolled = (d) => solidOf(d).object !== 'flat';
 /** the largest error in mm of what is shown. A double net has far more faces, so it gets larger triangles */
 export const SHOWN = 0.05;
 const shown = (w, h, twin) => SHOWN * Math.max(1, Math.max(w, h) / 125) * (twin ? 3 : 1);
+/** the bars and the number of cells that this design gets: foam has limits of its own */
+const into = (v, l) => l ? Math.min(l[1], Math.max(l[0], v)) : v;
+export const barOf = (d) => into(Math.max(LEAST, d.gap), OBJECTS[solidOf(d).object]?.bars), countOf = (d) => into(d.count, OBJECTS[solidOf(d).object]?.cells);
 /** how much space there is for a second net, and how much it gets: 0 for a single net. Less than 1 mm would close when it is printed */
-export const room = (d) => { const s = solidOf(d); return s.object === 'flat' ? 0 : Math.min(20, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall)); };
-export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || s.net !== 'open' || !s.twin) return 0; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
+export const room = (d) => { const s = solidOf(d); return s.object === 'flat' || isFoam(s.object) ? 0 : Math.min(20, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall)); };
+export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || isFoam(s.object) || s.net !== 'open' || !s.twin) return 0; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
 // the cells of a pattern on the strip that goes around, as parts of a full turn and of the height
 const cellsOf = (d, id, body, wall) => { const W = 240, L = W * stripOf(id, body, wall); return placeSkin({ skin: d.skin, region: [[[0, 0], [W, 0], [W, L], [0, L]]], w: W, h: L, count: d.count, seed: d.seed }).filter(([x, y]) => x >= 0 && x < W && y >= 0 && y < L).map(([x, y]) => [x / W, 1 - y / L]); };
 const around = (d, what, error) => {
   const s = solidOf(d), o = OBJECTS[s.object], body = bodyOf(s.object, sizesOf(s)), [w, h, form] = body, amount = s.net === 'hollows' ? Math.min(s.puff, s.wall * 0.8) : s.puff, twin = twinOf(d);
-  const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, Math.max(LEAST, d.gap), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || shown(w, h, twin), twin];
-  if (d.skin) { const l = cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, d.count, d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
+  const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, barOf(d), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || (o.foam ? w / 600 : shown(w, h, twin)), twin];
+  if (d.skin && !o.foam) { const l = cellsOf(d, s.object, body, s.wall); a.push(1, 1, l.length, ...l.flat()); } else a.push(0, countOf(d), d.even, { even: 0, low: 0.7, high: -0.7 }[s.small], d.seed);
   return new Uint8Array(new Float64Array(a).buffer);
 };
 
