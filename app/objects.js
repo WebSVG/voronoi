@@ -13,5 +13,7 @@ export const bodyOf = (id, m) => {
   const f = (t) => m.low + (m.top - m.low) * t + m.belly * 8 * t * (1 - t), w = Math.max(...Array.from({ length: 41 }, (_, i) => f(i / 40))); return [w, m.h, [m.low / w, m.top / w, 2 * m.belly / w]];
 };
 const radius = (kind, t, [a, b, c]) => { const s = (x) => x * x * (3 - 2 * x); return kind === 1 ? (t < c ? a + (1 - a) * s(t / c) : 1 + (b - 1) * s((t - c) / (1 - c))) : a + (b - a) * t + c * 4 * t * (1 - t); };
+/** the largest space in mm that a second net inside has room for */
+export const deepest = (id, [w, h, form], wall) => { const { kind } = OBJECTS[id], r = (t) => w / 2 * radius(kind, t, form); let most = Infinity; for (let i = 0; i < 200; i++) { const a = r(i / 200), b = r((i + 1) / 200); most = Math.min(most, (Math.min(a, b) - 1.5) / Math.hypot(1, (b - a) * 200 / h)); } return Math.floor((most - 2 * wall) * 10) / 10; };
 /** the height of the strip that goes once around, as a part of its width: its cells keep their angles */
 export const stripOf = (id, [w, h, form], wall) => { const { kind, open } = OBJECTS[id], base = open ? 0 : Math.max(wall, 1.2), n = 400, r = (z) => w / 2 * radius(kind, Math.min(1, Math.max(0, z / h)), form); let long = 0; for (let i = 0; i < n; i++) { const dz = (h - base) / n, z = base + i * dz; long += Math.hypot(dz, r(z + dz) - r(z)) / r(z + dz / 2); } return long / (2 * Math.PI); };

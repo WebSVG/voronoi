@@ -8,16 +8,19 @@
 //! then the outline: how many rings, and for each ring how many points and x, y of each,
 //! then how many cells, and for each cell its number and its rings in the same way.
 //!
-//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file), kind, its three numbers, w, height,
-//! no floor, bar, wall, surface, amount, round, largest error, then 0, how many, how even, small, seed,
+//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file), kind, its three numbers, w, height,
+//! no floor, bar, wall, surface, amount, round, largest error,
+//! the space to a second net inside or 0, then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
 //!   u32 corners (3 each), u32 runs (part and number of points)
 //! - kind 2, STL file: count bytes, open edges (0 for a closed solid)
+//! - kind 3, STEP file: count bytes, faces, points
 //! - kind 0, a problem: count bytes of text
 
+use crate::exact::{self, Exact};
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
 use crate::roll::{self, Cells};
 use crate::Mesh;
@@ -52,7 +55,7 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
     if what >= 3.0 {
-        return answer(&object(&mut i)?, what == 4.0);
+        return object(&mut i, what as u32);
     }
     let look = match i.num()? as i32 { 0 => Look::Raised, 1 => Look::Skyline, 2 => Look::Pebbles, 3 => Look::Facets, 4 => Look::Hollows, _ => return Err("Unknown look".into()) };
     let (floor, amount, lift) = (i.num()?, i.num()?, i.num()?);
@@ -67,17 +70,36 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let m = build(&Design { look, floor, amount, lift, highest, rise, mixed, tilt, bend, bent, across, wall, fine, inner, seed, w, h, region, cells })?;
     answer(&m, what == 2.0)
 }
-fn object(i: &mut In) -> Result<Mesh, String> {
+fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let kind = i.num()? as u32;
     let form = [i.num()?.clamp(0.02, 5.0), i.num()?.clamp(0.02, 5.0), i.num()?.clamp(-2.0, 2.0)];
     let (w, tall, open, bar, wall) = (i.num()?.clamp(5.0, 3000.0), i.num()?.clamp(2.0, 3000.0), i.num()? > 0.0, i.num()?.max(0.2), i.num()?.max(0.2));
     let (face, amount, round, error) = (i.num()? as u32, i.num()?, i.num()?.clamp(0.0, 1.0), i.num()?.max(1e-3));
+    let gap = i.num()?.clamp(0.0, 100.0);
     let cells = if i.num()? > 0.0 {
         Cells::Own(i.rings()?.concat())
     } else {
         Cells::Free { n: i.num()?.clamp(3.0, 2000.0) as usize, even: i.num()?.clamp(0.0, 20.0) as usize, small: i.num()?.clamp(-1.0, 1.0), seed: i.num()? as u32 }
     };
-    roll::build(&roll::Job { kind, form, w, tall, open, bar, wall, face, amount, round, error, cells }).map(|x| x.0)
+    let job = roll::Job { kind, form, w, tall, open, bar, wall, face, amount, round, error, cells };
+    if face != 0 && (what == 5 || gap > 0.0) {
+        return Err("Only an open net can be a double net or a STEP file".into());
+    }
+    if what != 5 && gap == 0.0 {
+        return answer(&roll::build(&job)?.0, what == 4);
+    }
+    // the same cells as on the screen, now as faces and edges
+    let (_, strip, s) = roll::rolled(&job);
+    let sites = s.iter().map(|p| [p[0] / std::f64::consts::TAU, p[1] / strip.long]).collect();
+    let solid = exact::solid(&Exact { kind, w, h: tall, form, open, sites, bar, wall, gap, round, name: "voronoi".into() })?;
+    if what != 5 {
+        return answer(&solid.mesh(error).0, what == 4);
+    }
+    let (f, n) = (solid.step(), solid.counts());
+    let mut o = head(3, f.len(), n.faces, f.len());
+    o[12..16].copy_from_slice(&(n.points as u32).to_le_bytes());
+    o.extend(f);
+    Ok(o)
 }
 fn answer(m: &Mesh, stl: bool) -> Result<Vec<u8>, String> {
     if stl {

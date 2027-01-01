@@ -36,8 +36,9 @@ const jobs = {
   // the files of a design with triangles, and what is in them
   async files({ design, error, dark, title }) {
     const n = check(design), { file, open } = unpack((await core)(pack(n, 'stl', error))), flat = { ...n, solid: n.solid && { ...n.solid, stand: false } }, { out } = await build(flat, dark, 'shape', error), welded = weld(out.pos), mf = await make3mf(out, title, welded);
-    files = { stl: file, mf }; return [{ open, points: welded.keep.length, triangles: (file.length - 84) / 50, stl: file.length, mf: mf.length, mesh: out }, all(out)];
+    files = { ...files, stl: file, mf }; return [{ open, points: welded.keep.length, triangles: (file.length - 84) / 50, stl: file.length, mf: mf.length, mesh: out }, all(out)];
   },
+  async step({ design }) { const { file, faces, points } = unpack((await core)(pack(check(design), 'step'))); files = { ...files, step: file }; return [{ bytes: file.length, faces, points }]; },
   async file({ kind }) { return [{ file: files[kind].slice() }]; }
 };
 let line = Promise.resolve();

@@ -7,7 +7,7 @@ import { makeTour } from '../app/tour.js';
 import { OBJECTS, CC0 } from '../app/objects.js';
 import { makeLibrary, chooser, teaser, shapeName, read as readRef } from '../app/library.js';
 import { ico } from '../app/icons.js';
-import { rolled } from './job.js';
+import { rolled, room, twinOf } from './job.js';
 import { makeExport, tiles as formats } from './export.js';
 import { READY, GROUPS, design as readyDesign } from './ready.js';
 
@@ -39,8 +39,8 @@ const NET = {
   raised: ['Raised bars', 'M2 26H42V10H36V20H25V10H19V20H8V10H2Z', 'The bars stand on a closed wall.'], hollows: ['Hollows', 'M2 26H42V8H40Q38 20 32 20Q25 20 23 8H21Q19 20 12 20Q5 20 4 8H2Z', 'Every cell is a dip in a closed wall.']
 };
 // step and the far end of each slider; the real limits are LIM and LIM3
-const RANGE = { amount: [0.5, 40], floor: [0.1, 10], lift: [0.5, 20], edge: [0.5, 40], climb: [0.5, 60], mixed: [1, 100], bent: [1, 100], count: [1, 300], gap: [0.1, 15], wall: [0.1, 8], puff: [0.1, 8], even: [1, 10], round: [1, 100] };
-const limit = (k) => k === 'gap' ? [0.6, LIM.gap[1]] : k === 'mixed' ? [0, 100] : LIM[k] || LIM3[k];
+const RANGE = { amount: [0.5, 40], floor: [0.1, 10], lift: [0.5, 20], edge: [0.5, 40], climb: [0.5, 60], mixed: [1, 100], bent: [1, 100], count: [1, 300], gap: [0.1, 15], wall: [0.1, 8], puff: [0.1, 8], twin: [0.5, 20], even: [1, 10], round: [1, 100] };
+const limit = (k) => k === 'gap' ? [0.6, LIM.gap[1]] : k === 'mixed' ? [0, 100] : k === 'twin' ? [1, LIM3.twin[1]] : LIM[k] || LIM3[k];
 const DIMS = Object.entries(OBJECTS).flatMap(([id, o]) => o.dims.map(([k, name, a, b, , unit]) => ({ key: `${id}-${k}`, id, k, name: unit ? `${name}, ${unit}` : name, a, b }))); for (const x of DIMS) { RANGE[x.key] = [1, x.b]; LIM3[x.key] = [x.a, x.b]; }
 const row = (k, name) => `<div class="r" id="row-${k}"><label for="${k}" id="${k}-t">${name}</label><input id="${k}" type="range" data-k="${k}" min="${limit(k)[0]}" max="${RANGE[k][1]}" step="${RANGE[k][0]}"><input class="n" id="${k}-n" data-n="${k}" inputmode="decimal" autocomplete="off" aria-label="${name}, exact value"></div>`;
 const box = (k, name, more = '') => `<label class="c"><input type="checkbox" data-check="${k}" id="check-${k}"><span>${name}${more && `<small>${more}</small>`}</span></label>`;
@@ -59,7 +59,7 @@ const SECTIONS = [
   ['colours', 'Colours', `<div id="tonebox">${seg('tone', [['own', 'Of the drawing'], ['climb', 'From low to high']], 'Colours of the cells')}</div><p class="hint" id="tonehint"></p><div class="group" id="inkbox"><h3 id="inkname">Cells</h3><div class="f"><span id="swatches"></span><button class="b" id="more" title="One more colour" aria-label="One more colour">+</button><button class="b" id="less" title="One colour less" aria-label="One colour less">−</button></div>
     <div id="ramps">${RAMPS.map((x, i) => `<button data-ramp="${i}" title="Colours of ${x.t}" aria-label="Colours of ${x.t}" style="background:linear-gradient(90deg,${x.solid.ramp.join()})"></button>`).join('')}</div></div><div class="group" id="framebox"><h3>Bars and plate</h3><input type="color" id="frame" aria-label="Colour of the bars and the plate"></div>`],
   ['fine', 'Fine tune', `<div class="group" id="evenbox">${row('even', 'Evenness')}</div>${row('round', 'Roundness')}<div class="group" id="smallbox"><h3>Cell sizes</h3>${seg('small', [['even', 'Even'], ['low', 'Small below'], ['high', 'Small above']], 'Where the cells are smaller')}</div><p class="hint" id="finehint">The pattern decides how even the cells are.</p><div id="liftbox">${row('lift', 'Lift all cells')}</div>`],
-  ['extras', 'Extras', `${box('exact', 'Exact numbers', 'Type a value beside each slider')}${box('plain', 'Plain grey', 'Shows only the form')}<div id="standbox">${box('stand', 'Stand it upright', 'Only to look at. The file stays flat, as it is printed best')}</div>`],
+  ['extras', 'Extras', `${box('exact', 'Exact numbers', 'Type a value beside each slider')}${box('plain', 'Plain grey', 'Shows only the form')}<div id="twinbox">${box('twin', 'Double net', 'A second net inside, joined to the first one')}${row('twin', 'Depth')}<p class="hint" id="twinhint"></p></div><div id="standbox">${box('stand', 'Stand it upright', 'Only to look at. The file stays flat, as it is printed best')}</div>`],
   ['export', 'Export', formats]
 ];
 const ICON3 = { start: ['M3 4H14V13H3ZM18 4H29V13H18ZM3 16H14V25H3ZM18 16H29V25H18Z', 0.25], object: ['M12 2H20Q19 8 24 12Q27 19 21 26H11Q5 19 8 12Q13 8 12 2Z', 0.25], form: ['M2 8Q6 24 16 24Q26 24 30 8L26 7Q23 18 16 18Q9 18 6 7Z', 0.25], pattern: ['M3 3H14L11 12L3 14ZM18 3H29V11L15 13ZM3 18L12 16L17 25H3ZM16 17L29 15V25H21Z', 0.25], surface: ['M1 24Q2 11 8 11Q14 11 15 24ZM17 24Q18 8 24 8Q30 8 31 24Z', 0.25], climb: ['M3 25V15H11V25M11 25V5H20V25M20 25V11H29V25M1 25H31', 0.25], colours: ['M16 3Q26 14 26 18A10 9 0 0 1 6 18Q6 14 16 3Z', 0.25], fine: ['M2 7H30M2 14H30M2 21H30M9 4V10M22 11V17M13 18V24', 0], extras: ['M13 3H19V11H27V17H19V25H13V17H5V11H13Z', 0.25], export: ['M16 3V17M10 12L16 18L22 12M4 19V25H28V19', 0] };
@@ -69,7 +69,7 @@ $('panel').innerHTML = SECTIONS.map(([id, t, b], i) => `<section class="sec ${sh
 
 // ---- the design ----
 let d = valid(parse(read('design'))) || valid({}), hand = 'turn', plain = !!parse(read('plain')), exact = !!parse(read('exact')), s = solidOf(d); try { localStorage.removeItem('voronoi:three'); } catch { /* private window */ }
-const amount = () => s.amounts[s.look] ?? AMOUNT[s.look], value = { amount, floor: () => s.floor, lift: () => s.lift, edge: () => s.edge, climb: () => s.climb, mixed: () => Math.round(s.mixed * 100), bent: () => s.bent, count: () => d.count, gap: () => Math.max(0.6, d.gap), wall: () => s.wall, puff: () => s.puff, even: () => d.even, round: () => d.round }; for (const { key, id, k } of DIMS) value[key] = () => sizesOf(s, id)[k];
+const amount = () => s.amounts[s.look] ?? AMOUNT[s.look], value = { amount, floor: () => s.floor, lift: () => s.lift, edge: () => s.edge, climb: () => s.climb, mixed: () => Math.round(s.mixed * 100), bent: () => s.bent, count: () => d.count, gap: () => Math.max(0.6, d.gap), wall: () => s.wall, puff: () => s.puff, twin: () => twinOf(d) || 1, even: () => d.even, round: () => d.round }; for (const { key, id, k } of DIMS) value[key] = () => sizesOf(s, id)[k];
 const WHOLE = ['count', 'mixed', 'even', 'round'];
 const mm = (v) => String(+(+v).toFixed(1)), few = (l) => l.filter(Boolean).join(', ');
 // A setting that does nothing with the other parts rests: it is grey, keeps its value and comes back with them.
@@ -77,7 +77,7 @@ const sync = () => {
   s = solidOf(d);
   for (const k in value) { const v = value[k](); $(k).max = Math.max(RANGE[k][1], v); $(k).value = v; if (document.activeElement !== $(k + '-n')) $(k + '-n').value = WHOLE.includes(k) ? v : mm(v); $(k + '-n').classList.remove('bad'); }
   const rest = (id, on) => { $(id).classList.toggle('off', on); $(id).inert = on; }, cells = !['raised', 'hollows'].includes(s.look), level = s.high === 'level', object = rolled(d), hide = (id, on) => { $(id).hidden = on; };
-  $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; for (const x of DIMS) hide('row-' + x.key, x.id !== s.object); hide('platebox', object); hide('bodybox', !object); hide('reliefbox', object); hide('netbox', !object); hide('row-puff', s.net === 'open'); hide('smallbox', !object); hide('liftbox', object); hide('standbox', object); hide('finehint', !d.skin); $('nethint').textContent = NET[s.net][2];
+  $('amount-t').textContent = LOOK[s.look][2]; $('lookhint').textContent = LOOK[s.look][3]; $('formhint').textContent = FORM[s.form][2]; $('tiltbox').hidden = s.look !== 'facets'; for (const x of DIMS) hide('row-' + x.key, x.id !== s.object); hide('platebox', object); hide('bodybox', !object); hide('reliefbox', object); hide('netbox', !object); hide('row-puff', s.net === 'open'); hide('smallbox', !object); hide('liftbox', object); hide('standbox', object); hide('twinbox', !object); hide('row-twin', !twinOf(d)); rest('twinbox', object && s.net !== 'open'); $('twin').max = Math.max(1, room(d)); $('twinhint').textContent = s.net !== 'open' ? 'Only for an open net, see Surface.' : !s.twin ? '' : twinOf(d) ? 'The space between both nets in mm.' : 'There is no room for a second net. Make the neck wider or the wall thinner.'; hide('finehint', !d.skin); $('nethint').textContent = twinOf(d) ? 'Two nets, joined at every bar. Change the space between them under Extras.' : s.net === 'open' ? 'Only the bars. Light comes through. For a second net inside, see Extras.' : NET[s.net][2];
   for (const id of IDS) if (ONLY.has(id)) { hide('sec-' + id, object); hide('rail-' + id, object); }
   rest('evenbox', !!d.skin); rest('smallbox', !!d.skin); $('floorhint').hidden = !(cells && s.floor < 1 && (s.form !== 'flat' || s.edge > 0));
   rest('climbbox', level && !(s.look === 'facets' && s.tilt === 'chance')); rest('row-climb', level); rest('row-mixed', level || s.high === 'chance'); rest('liftbox', !cells); rest('bentbox', s.form === 'flat'); rest('acrossbox', !['arch', 'fold', 'wave'].includes(s.form));
@@ -85,8 +85,8 @@ const sync = () => {
   $('tonehint').textContent = bars ? (s.tone === 'own' ? 'An open net has only bars, in one colour.' : 'The bars change their colour from the foot to the top.') : object ? (s.tone === 'own' ? 'The colours of the drawing, by chance.' : 'The cells change their colour from the foot to the top.') : holes ? 'The cells are open, so only the bars have a colour. For colours in the cells, give it a floor under Object.' : s.tone === 'own' ? 'The colours of the drawing.' : level ? 'The piece is level, so the colours go from the edge to the middle. For another way, choose a place under Highest place. Climb can be 0.' : 'The colours follow the place you chose under Highest place. Climb can be 0.';
   const l = inks(d), sw = $('swatches'); if (sw.childElementCount !== l.length) sw.innerHTML = l.map((_, i) => `<input type="color" data-ink="${i}" aria-label="Colour ${i + 1}">`).join(''); [...sw.children].forEach((e, i) => { e.value = l[i]; }); $('more').disabled = l.length > 7; $('less').disabled = l.length < (climbing(d) ? 3 : 2); $('ramps').hidden = s.tone === 'own'; $('frame').value = frameColour(d, dark());
   for (const [k, v] of [['look', s.look], ['high', s.high], ['tilt', s.tilt], ['form', s.form], ['object', s.object], ['net', s.net], ['small', s.small], ['across', s.across ? 'yes' : 'no'], ['tone', s.tone], ['hand', hand]]) all(`[data-${k}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[k] === v));
-  $('check-plain').checked = plain; $('check-exact').checked = exact; document.body.classList.toggle('exact', exact); all('.n').forEach((e) => { e.readOnly = !exact; e.tabIndex = exact ? 0 : -1; }); $('check-stand').checked = s.stand;
-  const sum = { object: object ? `${PIECE[s.object][0]}, ${mm(sizesOf(s).h)} mm high` : `Flat, ${shapeName(d)}`, form: s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`, pattern: d.skin ? patternOf(d.skin).t : 'Free cells', surface: object ? NET[s.net][0] : LOOK[s.look][0], climb: level ? 'Level' : `${HIGH[s.high][0]}, ${mm(s.climb)} mm`, colours: s.tone === 'own' ? 'Of the drawing' : 'Low to high', fine: `Evenness, roundness`, extras: few([exact && 'numbers', plain && 'grey', !object && s.stand && 'upright']) || 'Exact numbers, grey' }; for (const k in sum) $('sum-' + k).textContent = sum[k];
+  $('check-plain').checked = plain; $('check-exact').checked = exact; document.body.classList.toggle('exact', exact); all('.n').forEach((e) => { e.readOnly = !exact; e.tabIndex = exact ? 0 : -1; }); $('check-stand').checked = s.stand; $('check-twin').checked = s.twin > 0 && s.net === 'open';
+  const sum = { object: object ? `${PIECE[s.object][0]}, ${mm(sizesOf(s).h)} mm high` : `Flat, ${shapeName(d)}`, form: s.form === 'flat' ? 'Flat' : `${FORM[s.form][0]}, ${mm(s.bent)} mm`, pattern: d.skin ? patternOf(d.skin).t : 'Free cells', surface: object ? twinOf(d) ? `Double net, ${mm(twinOf(d))} mm` : NET[s.net][0] : LOOK[s.look][0], climb: level ? 'Level' : `${HIGH[s.high][0]}, ${mm(s.climb)} mm`, colours: s.tone === 'own' ? 'Of the drawing' : 'Low to high', fine: `Evenness, roundness`, extras: few([twinOf(d) && 'Double net', exact && 'numbers', plain && 'grey', !object && s.stand && 'upright']) || (object ? 'Double net, numbers' : 'Exact numbers, grey') }; for (const k in sum) $('sum-' + k).textContent = sum[k];
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length;
 };
 
@@ -130,6 +130,7 @@ $('panel').addEventListener('input', (e) => {
   else if (x.ink) paintWith(inks(d).map((c, i) => i === +x.ink ? t.value : c), 'ink' + x.ink);
   else if (t.id === 'frame') change({ frame: t.value });
   else if (x.check === 'stand') { turn = 'start'; set({ stand: t.checked }); }
+  else if (x.check === 'twin') { set({ twin: t.checked ? 5 : 0 }, 'twinned'); if (t.checked) $('twinhint').scrollIntoView({ block: 'nearest' }); }
   else if (x.check === 'exact') { exact = t.checked; write('exact', exact); sync(); }
   else if (x.check === 'plain') { plain = t.checked; view?.plain(plain); write('plain', plain); sync(); }
 });
@@ -151,18 +152,18 @@ const cutting = (c) => { cut = c; const side = view?.cut(c); if (c) c.side = sid
 $('cut-at').addEventListener('input', (e) => cutting({ ...cut, at: +e.target.value }));
 
 // ---- the files ----
-const fileName = (d, end) => { const s = solidOf(d), m = rolled(d) && sizesOf(s); return `voronoi-${m ? `${s.object}-${s.net}-${mm(m.h)}mm-high` : `${LOOK[s.look][0].toLowerCase()}-${s.form}-${mm(d.w)}x${mm(d.h)}mm`}.${end}`; };
+const fileName = (d, end) => { const s = solidOf(d), m = rolled(d) && sizesOf(s); return `voronoi-${m ? `${s.object}-${twinOf(d) ? 'double-net' : s.net}-${mm(m.h)}mm-high` : `${LOOK[s.look][0].toLowerCase()}-${s.form}-${mm(d.w)}x${mm(d.h)}mm`}.${end}`; };
 const give = (name, blob) => { const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
 let writer = null;
 const exporter = makeExport({
   design: () => d, exact: rolled, cells: (d) => rolled(d) ? d.count : d.pts.length, own: (d) => new Blob([toFile(d)]).size,
-  step: (d) => rolled(d) ? 'It comes next, for the open net.' : 'Not yet for a flat piece. For a flat vector drawing, save an SVG or DXF in 2D.',
+  step: (d) => rolled(d) ? solidOf(d).net === 'open' ? '' : 'Only for the open net and the double net so far.' : 'Not yet for a flat piece. For a flat vector drawing, save an SVG or DXF in 2D.',
   ask: (job, more) => (writer ||= hire()).ask(job, { ...more, dark: dark(), title: fileName(more.design, '').slice(0, -1) }),
   snap: (mesh, style, from) => snap({ ...mesh, pos: mesh.pos.slice(), nor: mesh.nor.slice(), idx: mesh.idx.slice(), col: mesh.col.slice() }, from, style),
   save: async (kind, x) => {
     if (kind === 'own') { give(fileName(x.d, 'json'), new Blob([toFile(x.d)], { type: 'application/json' })); return 'Design saved. Open it again in 2D, under More.'; }
     const { file } = await writer.ask('file', { kind }), open = x.facts.open; give(fileName(x.d, { mf: '3mf', stl: 'stl', step: 'step' }[kind]), new Blob([file], { type: { mf: 'model/3mf', stl: 'model/stl', step: 'model/step' }[kind] }));
-    return `${{ mf: '3MF', stl: 'STL', step: 'STEP' }[kind]} saved. ${kind === 'step' ? '' : open ? `The shape is not fully closed, ${open} edges are open. Your slicer may have to repair it.` : 'The shape is closed.'}${kind === 'stl' ? ' Choose mm when you open it.' : ''}`;
+    return `${{ mf: '3MF', stl: 'STL', step: 'STEP' }[kind]} saved. ${kind === 'step' ? 'It is a trial, so check one size in your CAD program first.' : open ? `The shape is not fully closed, ${open} edges are open. Your slicer may have to repair it.` : 'The shape is closed.'}${kind === 'stl' ? ' Choose mm when you open it.' : ''}`;
   }
 });
 

@@ -1,7 +1,7 @@
 // The cells rolled around an object: closed, of the right size, and never further from the true surface than asked for.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { check, edit, FLAT, ONE3, toFile, fromFile, toLink, fromLink } from '../../app/design.js'; import { OBJECTS } from '../../app/objects.js'; import { SKINS } from '../../engine/skins.js';
-import { pack, unpack, wasmCore } from '../../3d/job.js'; import { make3mf, weld } from '../../3d/three-mf.js';
+import { pack, unpack, wasmCore, room, twinOf } from '../../3d/job.js'; import { make3mf, weld } from '../../3d/three-mf.js';
 const core = await wasmCore(readFileSync(new URL('../../3d/core.wasm', import.meta.url))), base = check({}), on = (d, o) => ({ ...d, solid: { ...FLAT, ...o } }), IDS = Object.keys(OBJECTS);
 const size = (m) => { const lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9]; m.pos.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3], v); hi[i % 3] = Math.max(hi[i % 3], v); }); return hi.map((v, i) => v - lo[i]); };
 const volume = ({ pos: p, idx }) => { let v = 0; for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3]; v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]); } return v / 6; };
@@ -17,3 +17,8 @@ test('a 3MF file is a zip whose triangles all meet', async () => {
     const { of } = weld(m.pos), e = new Map(); for (let t = 0; t < m.idx.length; t += 3) { const l = [0, 1, 2].map((k) => of[m.idx[t + k]]); if (new Set(l).size < 3) continue; for (let k = 0; k < 3; k++) { const [x, y] = [l[k], l[(k + 1) % 3]], key = Math.min(x, y) + ' ' + Math.max(x, y); e.set(key, (e.get(key) || 0) + (x < y ? 1 : -1)); } } assert.equal([...e.values()].filter(Boolean).length, 0);
   }
 });
+test('a double net is closed at both ends of every slider, and never has more space than there is room', () => {
+  for (const object of IDS) for (const [k, , a, b] of OBJECTS[object].dims) for (const v of [a, b]) for (const twin of [1, 20]) for (const wall of [0.8, 4]) { const d = on(edit(base, { count: 40 }), { object, twin, wall, dims: { [object]: { [k]: v } } }), what = [object, k, v, twin, wall, twinOf(d)].join(' '); assert.ok(twinOf(d) <= Math.max(0, room(d)), what); assert.equal(unpack(core(pack(d, 'stl', 0.2))).open, 0, what); assert.ok(volume(unpack(core(pack(d, 'shape', 0.2)))) > 0, what); }
+});
+test('a double net keeps the size and the cells of the single one', () => { const d = (twin) => on(edit(base, { count: 60, skin: 'honey' }), { object: 'vase', twin }), a = unpack(core(pack(d(0)))), b = unpack(core(pack(d(4)))); size(a).forEach((v, i) => assert.ok(Math.abs(v - size(b)[i]) < 0.3)); assert.ok(volume(b) > volume(a)); assert.equal(twinOf(on(base, { object: 'vase', net: 'pebbles', twin: 5 })), 0); });
+test('STEP of both nets, and a message for other surfaces', () => { for (const object of IDS) for (const twin of [0, 4]) { const f = unpack(core(pack(on(edit(base, { count: 40 }), { object, twin }), 'step'))), t = new TextDecoder().decode(f.file); assert.match(t, /^ISO-10303-21;/); assert.match(t, /END-ISO-10303-21;\s*$/); assert.ok(f.faces > 40 && f.points > 40); } assert.throws(() => unpack(core(pack(on(base, { object: 'vase', net: 'pebbles' }), 'step'))), /open net/); });
