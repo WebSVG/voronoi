@@ -3,7 +3,7 @@
 //! Lines, circles, planes and cylinders are written as such. Every other curve is a smooth cubic spline through its
 //! formula, in as many pieces as it takes to stay within `CLOSE`.
 
-use crate::exact::{cross, steps, pieces, radius_path, Ground, Hill, Lift, Path, Plan, Solid, Surface};
+use crate::exact::{cross, steps, pieces, radius_path, Ground, Hill, Lift, Path, Plan, Solid, Surface, P2};
 use std::{collections::HashMap, fmt::Write};
 
 type P3 = [f64; 3];
@@ -11,6 +11,8 @@ type P3 = [f64; 3];
 const CLOSE: f64 = 1e-4;
 /// the same for hills, which would make most of a file otherwise
 const HILL: f64 = 4e-4;
+/// the same for foam bent around an object, which has thousands of small sides. CAD programs count 0.001 as the same place
+const FOAM: f64 = 5e-4;
 
 /// what is in a STEP file
 pub struct Counts {
@@ -136,11 +138,11 @@ impl Out {
         self.add(format!("(BOUNDED_SURFACE()B_SPLINE_SURFACE({},2,({}),.UNSPECIFIED.,.F.,.F.,.F.)B_SPLINE_SURFACE_WITH_KNOTS(({n},{n}),(3,3),(0.,1.),(0.,1.),.UNSPECIFIED.)GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(({}))REPRESENTATION_ITEM('')SURFACE())", n - 1, at.join(","), heavy.join(",")))
     }
     /// any smooth surface over 0 to 1, as cubic pieces in both directions
-    fn smooth(&mut self, f: &dyn Fn(f64, f64) -> P3) -> usize {
+    fn smooth(&mut self, f: &dyn Fn(f64, f64) -> P3, most: f64) -> usize {
         let along: Vec<_> = [0.0, 0.35, 0.7].map(|w| move |u: f64| f(u, w)).into();
         let up: Vec<_> = [0.0, 0.5, 1.0].map(|u| move |w: f64| f(u, w)).into();
-        let u = steps(&along.iter().map(|f| f as &dyn Fn(f64) -> P3).collect::<Vec<_>>(), HILL);
-        let w = steps(&up.iter().map(|f| f as &dyn Fn(f64) -> P3).collect::<Vec<_>>(), HILL);
+        let u = steps(&along.iter().map(|f| f as &dyn Fn(f64) -> P3).collect::<Vec<_>>(), most);
+        let w = steps(&up.iter().map(|f| f as &dyn Fn(f64) -> P3).collect::<Vec<_>>(), most);
         self.patch(f, &u, &w)
     }
     /// cubic pieces between these places. Each place of the grid, with its directions, gives the corners around it
@@ -205,15 +207,16 @@ impl Solid {
     }
     pub fn step(&self) -> Vec<u8> {
         let mut o = Out::default();
+        let close = if self.faces.iter().any(|f| matches!(f.on, Surface::Slab(_))) { FOAM } else { CLOSE };
         // the two curves of a ruled face get the same number of pieces
-        let mut cuts: Vec<Vec<f64>> = self.edges.iter().map(|e| if e.path.circle().is_some() || matches!(e.path, Path::Round(_)) || matches!(&e.path, Path::Ray(_, h) if level(h).is_some()) { vec![] } else { pieces(&[&e.path], &self.roll, CLOSE) }).collect();
+        let mut cuts: Vec<Vec<f64>> = self.edges.iter().map(|e| if e.path.circle().is_some() || matches!(e.path, Path::Round(_)) || matches!(&e.path, Path::Ray(_, h) if level(h).is_some()) { vec![] } else { pieces(&[&e.path], &self.roll, close) }).collect();
         let mut ruled = HashMap::new();
         for (i, f) in self.faces.iter().enumerate() {
             if let Surface::Ruled(a, b) = &f.on {
                 if self.upright(a, b) || matches!(a, Path::Round(_)) || self.flat {
                     continue;
                 }
-                let k = pieces(&[a, b], &self.roll, CLOSE);
+                let k = pieces(&[a, b], &self.roll, close);
                 for u in &f.rings[0] {
                     if !matches!(self.edges[u.edge].path, Path::Line(..)) {
                         cuts[u.edge] = k.clone();
@@ -260,7 +263,7 @@ impl Solid {
                     o.quarter(&l, z, h)
                 } else {
                     let at = |u: f64, w: f64| h.at(&self.roll, p.at(u), w);
-                    o.smooth(&at)
+                    o.smooth(&at, HILL)
                 }
                 Surface::Foot(_) => {
                     let p = self.points[self.edges[f.rings[0][0].edge].a as usize];
@@ -279,6 +282,12 @@ impl Solid {
                         i
                     }
                 },
+                Surface::Slab(_) => {
+                    // only as large as the face
+                    let l: Vec<P2> = f.rings[0].iter().flat_map(|u| u.places()).collect();
+                    let (lo, hi) = l.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(a, b), p| ([a[0].min(p[0]), a[1].min(p[1])], [b[0].max(p[0]), b[1].max(p[1])]));
+                    o.smooth(&|u, w| f.on.at(&self.roll, [lo[0] + (hi[0] - lo[0]) * u, lo[1] + (hi[1] - lo[1]) * w]), FOAM)
+                }
                 Surface::Plane(p, x, y) => o.plane(*p, cross(*x, *y), *x),
                 // the middle of the part lies on the equator, so that it stays away from the poles and the seam
                 Surface::Ball(r, [x, _, z]) => { let a = o.axis([0.0; 3], *x, *z); o.once(format!("SPHERICAL_SURFACE('',#{a},{})", num(*r, 6))) }

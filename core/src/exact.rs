@@ -92,7 +92,7 @@ impl Roll {
     pub(crate) fn flat(nets: Vec<Net>) -> Roll {
         Roll { kind: 0, half: 1.0, tall: 1.0, form: [1.0; 3], base: 0.0, long: 1.0, z: vec![[0.0, 1.0], [1.0, 1.0]], nets }
     }
-    fn new(e: &Exact) -> Roll {
+    pub(crate) fn new(e: &Exact) -> Roll {
         // the floor is as thick as the wall
         let base = if e.open { 0.0 } else { e.wall.max(1.2) };
         let mut r = Roll { kind: e.kind, half: e.w / 2.0, tall: e.h, form: e.form, base, long: 0.0, z: vec![], nets: vec![] };
@@ -121,7 +121,7 @@ impl Roll {
         }
         r
     }
-    fn rad(&self, z: f64) -> f64 {
+    pub(crate) fn rad(&self, z: f64) -> f64 {
         self.half * profile(self.kind, z / self.tall, self.form)
     }
     fn slope(&self, z: f64) -> f64 {
@@ -130,7 +130,7 @@ impl Roll {
         (self.rad(b) - self.rad(a)) / (b - a)
     }
     /// height and radius at the place v of the strip. Below 0 is the foot, where v counts in mm
-    fn at(&self, v: f64) -> P2 {
+    pub(crate) fn at(&self, v: f64) -> P2 {
         let n = self.z.len() - 1;
         let step = self.long / n as f64;
         let i = ((v / step).max(0.0) as usize).min(n - 1);
@@ -141,7 +141,7 @@ impl Roll {
         [z, self.rad(z)]
     }
     /// the same at a depth
-    fn side(&self, v: f64, depth: f64) -> P2 {
+    pub(crate) fn side(&self, v: f64, depth: f64) -> P2 {
         let [z, r] = self.at(v);
         [z, if depth == 0.0 { r } else { r - depth * self.slope(z).hypot(1.0) }]
     }
@@ -200,6 +200,14 @@ pub enum Ground {
     /// the side of an object, at a depth
     Strip(f64),
     High(Lift),
+    Slab(Slab),
+}
+/// A flat side in the unrolled wall of an object: a place and two directions, each as angle, place up the strip, and depth
+#[derive(Clone, Copy)]
+pub struct Slab {
+    pub o: P3,
+    pub x: P3,
+    pub y: P3,
 }
 impl Ground {
     /// the place in space, moved out by `more`
@@ -207,6 +215,10 @@ impl Ground {
         match self {
             Ground::Strip(d) => r.put(p, d - more),
             Ground::High(l) => [p[0], p[1], l.at(r, p) + more],
+            Ground::Slab(s) => {
+                let q = add(add(s.o, s.x, p[0]), s.y, p[1]);
+                r.put([q[0], q[1]], q[2] - more)
+            }
         }
     }
 }
@@ -253,7 +265,7 @@ impl Round {
     }
 }
 /// a curve at a depth of the strip
-fn strip(b: Bend2, depth: f64) -> Path {
+pub(crate) fn strip(b: Bend2, depth: f64) -> Path {
     Path::On(Plan::Bend(b), Ground::Strip(depth))
 }
 impl Path {
@@ -330,6 +342,12 @@ pub struct Use {
     pub ahead: bool,
     flat: Bend2,
 }
+impl Use {
+    /// its ends and its corner on the surface
+    pub(crate) fn places(&self) -> Bend2 {
+        self.flat
+    }
+}
 pub enum Surface {
     /// the side of the object at a depth. u is the angle, w the place up the strip
     Turned(f64),
@@ -347,6 +365,8 @@ pub enum Surface {
     /// Part of a ball around 0. u and w are on a flat map of it, seen from the place opposite to its middle, where the
     /// directions are x, y and out to the middle of the part
     Ball(f64, [P3; 3]),
+    /// a flat side of the unrolled wall
+    Slab(Slab),
 }
 pub(crate) fn cross(a: P3, b: P3) -> P3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -386,7 +406,12 @@ impl Solid {
     }
     fn point(&mut self, p: P3) -> u32 {
         let k = p.map(|v| (v * 1e3).round() as i64);
+        // only the boxes that the same place could be in
+        let can = [0, 1, 2].map(|i| [-1, 0, 1].map(|d| (p[i] * 1e3 - (k[i] + d) as f64).abs() <= 0.5 + SAME * 1.001e3));
         for n in 0..27 {
+            if !(can[0][n as usize % 3] && can[1][n as usize / 3 % 3] && can[2][n as usize / 9]) {
+                continue;
+            }
             if let Some(l) = self.near.get(&[k[0] + n % 3 - 1, k[1] + n / 3 % 3 - 1, k[2] + n / 9 - 1]) {
                 if let Some(&i) = l.iter().find(|&&i| far(self.points[i as usize], p) < SAME) {
                     return i;
@@ -422,7 +447,7 @@ impl Solid {
         self.edge(Path::Line(a, b), false, flat)
     }
     /// curves that follow each other on the strip, at one depth; `back` walks them the other way round
-    fn ring(&mut self, l: &[Bend2], depth: f64, back: bool) -> Vec<Use> {
+    pub(crate) fn ring(&mut self, l: &[Bend2], depth: f64, back: bool) -> Vec<Use> {
         let mut r: Vec<Use> = l.iter().filter_map(|b| self.edge(strip(*b, depth), back, *b)).collect();
         if back {
             r.reverse();
@@ -696,36 +721,41 @@ pub fn solid(e: &Exact) -> Result<Solid, String> {
         }
     }
 
-    // the ends
+    ends(&mut s, e, [out, depth], [top.clone(), top], [low.clone(), low]);
+    match s.open_edges() {
+        0 => Ok(s),
+        n => Err(format!("{n} edges of this shape don't close")),
+    }
+}
+
+/// The ends of a wall: a flat ring above, and below the same or a foot with a floor. The parts of its edges on the outside and
+/// on the inside come in any order
+pub(crate) fn ends(s: &mut Solid, e: &Exact, [out, depth]: [f64; 2], mut top: [Vec<Bend2>; 2], mut low: [Vec<Bend2>; 2]) {
     let order = |l: &mut Vec<Bend2>, up: bool| l.sort_by(|a, b| {
         let at = |b: &Bend2| (b[1][0]).rem_euclid(TAU);
         if up { at(a).total_cmp(&at(b)) } else { at(b).total_cmp(&at(a)) }
     });
-    order(&mut top, false); // at the top, the sides of the cells run backwards around the object
-    order(&mut low, true);
-    let rings = vec![s.ring(&top, out, true), s.ring(&top, depth, false)];
+    top.iter_mut().for_each(|l| order(l, false)); // at the top, the sides of the cells run backwards around the object
+    low.iter_mut().for_each(|l| order(l, true));
+    let rings = vec![s.ring(&top[0], out, true), s.ring(&top[1], depth, false)];
     s.face(Surface::High(Lift::level(e.h)), rings);
     if e.open {
-        let rings = vec![s.ring(&low, out, true), s.ring(&low, depth, false)];
+        let rings = vec![s.ring(&low[0], out, true), s.ring(&low[1], depth, false)];
         s.face(Surface::High(Lift::level(0.0)), rings);
     } else {
         let base = s.roll.base;
-        let rings = vec![s.ring(&low, depth, false)];
+        let rings = vec![s.ring(&low[1], depth, false)];
         s.face(Surface::High(Lift::level(base)), rings);
         let down = |b: &Bend2| b.map(|p| [p[0], -base]);
-        for b in &low {
+        for b in &low[0] {
             let d = down(b);
             let [p, q, p0, q0] = [s.roll.put(b[0], out), s.roll.put(b[2], out), s.roll.foot(d[0], out), s.roll.foot(d[2], out)];
             let ring = [s.edge(Path::Foot(d, out), false, d), s.line(q0, q, straight(d[2], b[2])), s.edge(strip(*b, out), true, *b), s.line(p, p0, straight(b[0], d[0]))];
             s.face(Surface::Foot(out), vec![ring.into_iter().flatten().collect()]);
         }
-        let mut ring: Vec<Use> = low.iter().filter_map(|b| { let d = down(b); s.edge(Path::Foot(d, out), true, d) }).collect();
+        let mut ring: Vec<Use> = low[0].iter().filter_map(|b| { let d = down(b); s.edge(Path::Foot(d, out), true, d) }).collect();
         ring.reverse();
         s.face(Surface::High(Lift::level(0.0)), vec![ring]);
-    }
-    match s.open_edges() {
-        0 => Ok(s),
-        n => Err(format!("{n} edges of this shape don't close")),
     }
 }
 
@@ -805,6 +835,7 @@ impl Surface {
             Surface::Ruled(f, g) => mix(f.at(r, u), g.at(r, u), w),
             Surface::High(l) => [u, w, l.at(r, [u, w])],
             Surface::Plane(o, x, y) => add(add(*o, *x, u), *y, w),
+            Surface::Slab(s) => Ground::Slab(*s).put(r, [u, w], 0.0),
             Surface::Ball(r, [x, y, z]) => {
                 let q = (u * u + w * w) / (4.0 * r * r);
                 add(add(z.map(|v| v * r * (1.0 - q) / (1.0 + q)), *x, u / (1.0 + q)), *y, w / (1.0 + q))
@@ -846,6 +877,15 @@ impl Solid {
     /// Triangles that are nowhere further off than `err` mm
     pub fn mesh(&self, err: f64) -> (Mesh, Found) {
         let err = err.max(1e-4);
+        // a rare large face with a bent edge misses by a little, then everything gets finer
+        let first = self.finer(err);
+        if first.1.error <= err {
+            return first;
+        }
+        let second = self.finer(err * 0.7);
+        if second.1.error < first.1.error { second } else { first }
+    }
+    fn finer(&self, err: f64) -> (Mesh, Found) {
         // the middle of a triangle can be off by 4/3 of its sides, so the sides get less
         let most = err * 0.72;
         let mut points = self.points.clone();

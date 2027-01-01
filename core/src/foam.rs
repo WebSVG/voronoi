@@ -3,7 +3,7 @@
 //! The walls of the cells are flat, the windows have round corners, and the outside is a true ball. The sides of the
 //! windows in the skin point to the middle of the ball.
 
-use crate::exact::{add, cross, dot, far, straight, Path, Roll, Round, Solid, Surface, Use, P2};
+use crate::exact::{add, cross, dot, ends, far, mix2, straight, strip, Bend2, Exact, Ground, Lift, Path, Plan, Roll, Round, Slab, Solid, Surface, Use, P2};
 use crate::height::unit;
 use std::f64::consts::{PI, TAU};
 
@@ -23,28 +23,38 @@ pub struct Ball {
     pub round: f64,
     pub name: String,
 }
-/// Places for cells in a ball. Each new one is the best of `even` tries: the one furthest from all others
-pub fn spread(r: f64, n: usize, even: usize, seed: u32) -> Vec<P3> {
-    let mut a = seed.wrapping_mul(0x9E3779B1) ^ 0x2545F491;
-    a = if a == 0 { 1 } else { a };
-    let mut next = || {
-        a ^= a << 13;
-        a ^= a >> 17;
-        a ^= a << 5;
-        a as f64 / 4294967296.0
-    };
-    let mut pick = || loop {
-        let p = [next(), next(), next()].map(|v| (v * 2.0 - 1.0) * r);
-        if far(p, [0.0; 3]) < r * 0.97 {
-            return p;
-        }
-    };
+/// numbers by chance, from 0 to 1
+struct Dice(u32);
+impl Dice {
+    fn new(seed: u32) -> Dice {
+        Dice((seed.wrapping_mul(0x9E3779B1) ^ 0x2545F491).max(1))
+    }
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0 as f64 / 4294967296.0
+    }
+}
+/// each new place is the best of `even` tries: the one furthest from all others
+fn apart_from(n: usize, even: usize, pick: &mut dyn FnMut() -> P3, far: &dyn Fn(P3, P3) -> f64) -> Vec<P3> {
     let mut out: Vec<P3> = vec![];
     while out.len() < n {
         let best = (0..even.max(1)).map(|_| pick()).map(|p| (out.iter().map(|q| far(p, *q)).fold(f64::MAX, f64::min), p)).fold((-1.0, [0.0; 3]), |a, b| if b.0 > a.0 { b } else { a });
         out.push(best.1);
     }
     out
+}
+/// Places for cells in a ball. Each new one is the best of `even` tries: the one furthest from all others
+pub fn spread(r: f64, n: usize, even: usize, seed: u32) -> Vec<P3> {
+    let mut dice = Dice::new(seed);
+    let mut pick = || loop {
+        let p = [dice.next(), dice.next(), dice.next()].map(|v| (v * 2.0 - 1.0) * r);
+        if far(p, [0.0; 3]) < r * 0.97 {
+            return p;
+        }
+    };
+    apart_from(n, even, &mut pick, &far)
 }
 /// the space n * x <= d, and the cell behind its edge
 #[derive(Clone, Copy)]
@@ -164,7 +174,7 @@ fn sides(l: &[Half], big: f64) -> Vec<(Half, Vec<P3>)> {
         let f = Frame::new(h.n.map(|v| v * h.d), h.n);
         let mut p: Vec<P3> = [[-big, -big], [big, -big], [big, big], [-big, big]].map(|q| f.at(q, 0.0)).into();
         for (j, g) in l.iter().enumerate() {
-            if i == j || p.is_empty() {
+            if i == j || p.iter().all(|a| dot(g.n, *a) <= g.d) {
                 continue;
             }
             let mut o = Vec::with_capacity(p.len() + 1);
@@ -235,10 +245,10 @@ fn within(h: &Half, pts: &[P3], r: f64) -> Option<Side> {
     let poly = out.iter().flat_map(|g| g.points(0.5)).collect();
     Some(Side { f, out, poly, to: h.to })
 }
-/// A flat window with round corners, turning left: what both polygons have in common, with a margin all around
-fn window(a: &[P2], b: &[P2], margin: f64, round: f64) -> Option<Vec<Seg>> {
+/// what both polygons have in common, with a margin to each of them
+fn common(a: &[P2], b: &[P2], margins: [f64; 2], short: f64, least: f64) -> Option<Vec<P2>> {
     let mut p = a.to_vec();
-    for q in [a, b] {
+    for (q, margin) in [a, b].into_iter().zip(margins) {
         for (i, &s) in q.iter().enumerate() {
             let e = q[(i + 1) % q.len()];
             let l = apart(s, e);
@@ -249,10 +259,12 @@ fn window(a: &[P2], b: &[P2], margin: f64, round: f64) -> Option<Vec<Seg>> {
         }
     }
     let n = p.len();
-    let p: Vec<P2> = (0..n).filter(|&k| apart(p[k], p[(k + 1) % n]) > 0.02).map(|k| p[k]).collect();
-    if p.len() < 3 || turned(&p) < 1.5 {
-        return None;
-    }
+    let p: Vec<P2> = (0..n).filter(|&k| apart(p[k], p[(k + 1) % n]) > short).map(|k| p[k]).collect();
+    (p.len() > 2 && turned(&p) >= least).then_some(p)
+}
+/// a flat window with round corners, turning left
+fn window(a: &[P2], b: &[P2], margin: f64, round: f64) -> Option<Vec<Seg>> {
+    let p = common(a, b, [margin; 2], 0.02, 1.5)?;
     // every corner becomes an arc that takes the same length from both sides
     let n = p.len();
     let k = round.clamp(0.0, 1.0) * 0.5;
@@ -556,4 +568,379 @@ fn build(b: &Ball) -> Result<Solid, String> {
         0 => Ok(s),
         n => Err(format!("{n} edges of this foam don't close")),
     }
+}
+
+// From here on: foam in the wall of an object. The wall is unrolled first: x goes around, y up the strip and z inwards, all in mm
+// at its middle radius m. There all sides of the cells are flat. Rolled up again they bend with the wall
+
+/// the unrolled wall
+struct Wall {
+    roll: Roll,
+    m: f64,
+    size: P3,
+}
+impl Wall {
+    fn new(e: &Exact, depth: f64) -> Result<Wall, String> {
+        let roll = Roll::new(e);
+        let inner = |k: usize, d: f64| roll.side(roll.long * k as f64 / 200.0, d)[1];
+        if (0..=200).map(|k| inner(k, depth)).fold(f64::MAX, f64::min) < 2.0 {
+            return Err("The wall is too thick for this object".into());
+        }
+        // the same for every depth, so that the cells stay where they are when it changes
+        let m = (0..=200).map(|k| inner(k, 0.0)).sum::<f64>() / 201.0;
+        let size = [TAU * m, roll.long * m, depth];
+        Ok(Wall { roll, m, size })
+    }
+    /// how many mm of the unrolled wall one mm is, around and up the strip
+    fn scale(&self, p: P3) -> f64 {
+        self.m / self.roll.side((p[1] / self.m).clamp(0.0, self.roll.long), p[2].clamp(0.0, self.size[2]))[1].max(1.0)
+    }
+    fn far(&self, p: P3, q: P3) -> f64 {
+        let x = (p[0] - q[0]).abs();
+        x.min(self.size[0] - x).hypot(p[1] - q[1]).hypot(p[2] - q[2])
+    }
+    /// a flat side as angle, strip and depth, moved by d along its direction
+    fn slab(&self, f: &Frame, d: f64) -> Slab {
+        let to = |p: P3| [p[0] / self.m, p[1] / self.m, p[2]];
+        Slab { o: to(add(f.o, f.n, d)), x: to(f.x), y: to(f.y) }
+    }
+}
+/// How wide a cell of the net is about, in mm of the unrolled wall
+fn wide(w: &Wall, e: &Exact) -> f64 {
+    (w.size[0] * w.size[1] / e.sites.len().max(1) as f64).sqrt()
+}
+/// Places for foam in the wall of an object: share of a turn, of the strip, and mm below the outside. First those of the net,
+/// so that it looks the same from outside. Then those below, from the outside in, as soon as there is room for one. A deeper
+/// wall only adds cells, it moves none
+pub fn fill(e: &Exact, depth: f64, seed: u32) -> Result<Vec<P3>, String> {
+    let w = Wall::new(e, depth)?;
+    let (size, wide) = (w.size, wide(&w, e));
+    let mut out: Vec<P3> = e.sites.iter().map(|p| [p[0].rem_euclid(1.0) * size[0], p[1] * size[1], 0.0]).collect();
+    let mut dice = Dice::new(seed);
+    // below this, no cell shows outside
+    let mut z = first(&w, e);
+    let step = wide * wide * wide / 60.0 / (size[0] * size[1]);
+    while z <= depth {
+        let p = [dice.next() * size[0], dice.next() * size[1], z];
+        if out.iter().rev().all(|q| w.far(p, *q) >= ROOM * wide) {
+            out.push(p);
+        }
+        z += step;
+    }
+    Ok(out.into_iter().map(|p| [p[0] / size[0], p[1] / size[1], p[2]]).collect())
+}
+/// how deep the first cells below the net are, and how far cells are apart at least, in widths of a cell
+const START: f64 = 0.65;
+const ROOM: f64 = 0.8;
+/// half of a side between two cells inside, in widths of a bar. A little less than half, so that the windows outside can be as
+/// large as those of the net
+const HALF: f64 = 0.42;
+/// how far the windows inside stay away from the edges of a cell, in widths of a bar
+const FRAME: f64 = 0.2;
+
+/// what the wall of an object has become
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    Net,
+    Double,
+    Foam,
+}
+/// the depth from which there is foam, in mm
+pub fn starts(e: &Exact) -> f64 {
+    Wall::new(e, 0.0).map_or(f64::MAX, |w| first(&w, e))
+}
+/// the largest depth that fits, in mm, in steps of 0.1
+pub fn deepest(e: &Exact) -> f64 {
+    let (mut a, mut b) = (0.0, e.w / 2.0);
+    while b - a > 0.01 {
+        let m = (a + b) / 2.0;
+        if Wall::new(e, m).is_ok() { a = m } else { b = m }
+    }
+    (a * 10.0).floor() / 10.0
+}
+/// where the first cells below the net are: no cell shows outside, and both layers have room for a hollow
+fn first(w: &Wall, e: &Exact) -> f64 {
+    (START * wide(w, e)).max(2.0 * e.wall + 3.0 * e.bar)
+}
+/// One wall from a net to foam. Up to twice `e.wall` it is one net of this thickness, then two nets, and foam as soon as cells fit
+/// below those of the net. `e.sites` are the cells outside, `e.gap` doesn't count
+pub fn deep(e: &Exact, depth: f64, seed: u32) -> Result<(Solid, Kind), String> {
+    let net = |wall: f64, gap: f64| crate::exact::solid(&Exact { sites: e.sites.clone(), name: e.name.clone(), wall, gap, ..*e });
+    let gap = depth - 2.0 * e.wall;
+    if gap < 1.0 {
+        return Ok((net(e.wall, 0.0)?, Kind::Net));
+    }
+    if depth >= starts(e) {
+        let l = fill(e, depth, seed)?;
+        if l.len() > e.sites.len() {
+            return Ok((wall(e, depth, &l)?, Kind::Foam));
+        }
+    }
+    Ok((net(e.wall, gap)?, Kind::Double))
+}
+/// what is behind a side of a cell, above all cells
+const LOW: usize = usize::MAX - 3;
+const TOP: usize = usize::MAX - 2;
+const OUT: usize = usize::MAX - 1;
+const IN: usize = usize::MAX;
+
+/// Foam in the wall of an object, with the cells of `fill`. The outer and the inner net are `e.wall` thick, the bars `e.bar` wide
+pub fn wall(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
+    if e.face != 0 {
+        return Err("Foam needs an open net".into());
+    }
+    if depth < 2.0 * e.wall + 0.5 {
+        return Err("The wall is too thin for foam. Make it deeper".into());
+    }
+    if cells.len() < 12 {
+        return Err("Foam needs at least 12 cells".into());
+    }
+    let mut last = Err(String::new());
+    for k in 0..5 {
+        // the same as for the ball: if corners almost meet, move them a little
+        let up = 1.0 - k as f64 * 1.7e-4;
+        last = wall_of(e, depth, &cells.iter().map(|p| [p[0], p[1] * up, p[2] * up]).collect::<Vec<_>>());
+        if !matches!(&last, Err(e) if e.contains("close")) {
+            break;
+        }
+    }
+    last
+}
+/// a side of a cell in the unrolled wall
+struct Flat {
+    f: Frame,
+    /// turns left in the directions of the frame
+    poly: Vec<P2>,
+    to: usize,
+    /// how far it was moved in
+    back: f64,
+}
+fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
+    let w = Wall::new(e, depth)?;
+    let (n, size) = (cells.len(), w.size);
+    let sites: Vec<P3> = cells.iter().map(|p| [p[0] * size[0], p[1] * size[1], p[2]]).collect();
+    // number 3 * j + t stands for cell j, and t for the same place, a full turn back, or a full turn ahead
+    let place = |to: usize| add(sites[to / 3], [[0.0, -1.0, 1.0][to % 3] * size[0], 0.0, 0.0], 1.0);
+    // half a side between two cells, seen in the unrolled wall, where the two sizes differ
+    let half = |p: P3, d: P3| { let s = w.scale(p); e.bar * HALF * (d[0] * s).hypot(d[1] * s).hypot(d[2]) };
+    let ends_ = [w.scale([0.0, 0.0, 0.0]), w.scale([0.0, size[1], 0.0])].map(|s| s * e.bar);
+    let cell = |i: usize, thick: bool| -> Vec<Flat> {
+        let p = sites[i];
+        let mut l: Vec<(f64, usize)> = (0..3 * n).filter(|&k| k != 3 * i).map(|k| (far(place(k), p), k)).filter(|k| k.0 > 1e-6).collect();
+        l.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let t = if thick { 1.0 } else { 0.0 };
+        let mut many = 48;
+        loop {
+            let mut h = vec![
+                (Half { n: [0.0, 0.0, -1.0], d: -e.wall * t, to: OUT }, e.wall * t),
+                (Half { n: [0.0, 0.0, 1.0], d: size[2] - e.wall * t, to: IN }, e.wall * t),
+                (Half { n: [0.0, -1.0, 0.0], d: -ends_[0] * t, to: LOW }, 0.0),
+                (Half { n: [0.0, 1.0, 0.0], d: size[1] - ends_[1] * t, to: TOP }, 0.0),
+            ];
+            h.extend(l.iter().take(many).map(|&(_, k)| {
+                let (d, mid) = (unit(add(place(k), p, -1.0)), add(p, place(k), 1.0).map(|v| v / 2.0));
+                let back = half(mid, d) * t;
+                (Half { n: d, d: dot(d, mid) - back, to: k }, back)
+            }));
+            let s = sides(&h.iter().map(|h| h.0).collect::<Vec<_>>(), 4.0 * (size[0] + size[1]));
+            // cells further away than twice the furthest corner can't cut anything off
+            let wide = s.iter().flat_map(|s| &s.1).map(|q| far(*q, p)).fold(0.0, f64::max) * 2.0 + 4.0 * e.bar;
+            if many < l.len() && l[many].0 < wide {
+                many *= 2;
+                continue;
+            }
+            return s.into_iter().map(|(g, pts)| {
+                let f = match g.to {
+                    // for the outside and the inside x and y are those of the strip
+                    OUT => Frame { o: pts[0].map(|_| 0.0), x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0], n: [0.0, 0.0, -1.0] },
+                    IN => Frame { o: [0.0; 3], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0], n: [0.0, 0.0, 1.0] },
+                    _ => Frame::new(g.n.map(|v| v * g.d), g.n),
+                };
+                let mut poly: Vec<P2> = pts.iter().map(|q| f.flat(*q)).collect();
+                // `sides` sees the outside with x going to the left. On the strip both turn left
+                if turned(&poly) < 0.0 {
+                    poly.reverse();
+                }
+                let back = h.iter().find(|h| h.0.to == g.to).unwrap().1;
+                Flat { f, poly, to: g.to, back }
+            }).collect();
+        }
+    };
+    let mut hollow: Vec<Vec<Flat>> = (0..n).map(|i| cell(i, true)).collect();
+    let whole: Vec<Vec<Flat>> = (0..n).map(|i| cell(i, false)).collect();
+    let k = (e.round.clamp(0.0, 1.0) * 0.5).clamp(0.0, 0.5);
+    let k = if k > 0.49 { 0.5 } else if k < 0.01 { 0.0 } else { k };
+    let round = |p: &[P2]| -> Vec<Bend2> {
+        let n = p.len();
+        let mut out = vec![];
+        for i in 0..n {
+            let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
+            if k > 0.0 {
+                out.push([mix2(b, a, k), b, mix2(b, c, k)]);
+            }
+            if k < 0.5 {
+                out.push(straight(mix2(b, c, k), mix2(c, b, k)));
+            }
+        }
+        out
+    };
+
+    // The third direction goes inwards, so rolling up turns everything into its mirror image: what turns left on a side seen from
+    // outside the cell in the unrolled wall, turns left seen from inside the cell on the object
+    struct Mid { i: usize, f: usize, j: usize, g: usize, w: Vec<Bend2> }
+    let mut mids: Vec<Mid> = vec![];
+    let mut ports: Vec<[Option<Vec<Bend2>>; 2]> = vec![];
+    for i in 0..n {
+        for (f, s) in hollow[i].iter().enumerate().filter(|s| s.1.to < LOW) {
+            let (j, t) = (s.to / 3, s.to % 3);
+            if j < i || (j == i && t == 1) {
+                continue;
+            }
+            let other = 3 * i + [0, 2, 1][t];
+            let Some(g) = hollow[j].iter().position(|q| q.to == other) else { continue };
+            let turn = [0.0, -size[0], size[0]][t];
+            let o = &hollow[j][g];
+            let poly: Vec<P2> = o.poly.iter().rev().map(|p| s.f.flat(add(o.f.at(*p, 0.0), [turn, 0.0, 0.0], 1.0))).collect();
+            let c = s.f.at(s.poly[0], 0.0);
+            let big = w.scale(c);
+            if let Some(w) = common(&s.poly, &poly, [e.bar * FRAME * big; 2], 0.05, 1.5 * big) {
+                mids.push(Mid { i, f, j, g, w: round(&w) });
+            }
+        }
+        ports.push([OUT, IN].map(|to| {
+            let (a, b) = (hollow[i].iter().find(|s| s.to == to)?, whole[i].iter().find(|s| s.to == to)?);
+            let (c, _) = middle2(&a.poly);
+            let big = w.scale([c[0], c[1], if to == IN { depth } else { 0.0 }]);
+            // half a bar from the edge of the cell, as in the net, and almost as wide as the cell behind it
+            Some(round(&common(&a.poly, &b.poly, [e.bar * 0.06 * big, e.bar * 0.5 * big], 0.05 * big, 1.5 * big * big)?))
+        }));
+    }
+    let mut open: Vec<bool> = ports.iter().map(|p| p.iter().any(|p| p.is_some())).collect();
+    while let Some(m) = mids.iter().find(|m| open[m.i] != open[m.j]) {
+        (open[m.i], open[m.j]) = (true, true);
+    }
+    if !open.iter().any(|o| *o) {
+        return Err("No cell is open. Try fewer cells or thinner walls".into());
+    }
+    (0..n).filter(|&i| !open[i]).for_each(|i| hollow[i].clear());
+    mids.retain(|m| open[m.i]);
+
+    let m = w.m;
+    let on = |b: &Bend2| b.map(|p| [p[0] / m, p[1] / m]);
+    let slab = |f: &Frame, d: f64| w.slab(f, d);
+    let mut holes: Vec<Vec<Option<(usize, bool)>>> = hollow.iter().map(|l| vec![None; l.len()]).collect();
+    let mut todo: Vec<(Path, Path)> = vec![];
+    for (k, x) in mids.iter().enumerate() {
+        holes[x.i][x.f] = Some((k, false));
+        holes[x.j][x.g] = Some((k, true));
+        let (a, b) = (&hollow[x.i][x.f], &hollow[x.j][x.g]);
+        let (near, other) = (slab(&a.f, 0.0), slab(&a.f, a.back + b.back));
+        todo.extend(x.w.iter().map(|c| (Path::On(Plan::Bend(*c), Ground::Slab(near)), Path::On(Plan::Bend(*c), Ground::Slab(other)))));
+    }
+    // the sides of the cells, with everything they need, so that the wall itself can go into the solid
+    type Lines = Vec<(Bend2, Ground)>;
+    let mut faces: Vec<(Surface, Vec<(Lines, bool)>)> = vec![];
+    for (i, l) in hollow.iter().enumerate() {
+        for (s, hole) in l.iter().zip(&holes[i]) {
+            let lines = |p: &[P2]| -> Vec<Bend2> { (0..p.len()).map(|k| straight(p[k], p[(k + 1) % p.len()])).collect() };
+            let all = |l: Vec<Bend2>, g: Ground| l.into_iter().map(|b| (b, g)).collect::<Lines>();
+            match s.to {
+                OUT | IN => {
+                    let d = if s.to == OUT { e.wall } else { depth - e.wall };
+                    let g = Ground::Strip(d);
+                    // the outer side of a cell is seen from inside the wall, so it turns right on the strip
+                    let back = s.to == OUT;
+                    let mut rings = vec![(all(lines(&s.poly).iter().map(on).collect(), g), back)];
+                    if let Some(p) = &ports[i][(s.to == IN) as usize] {
+                        rings.push((all(p.iter().map(on).collect(), g), !back));
+                    }
+                    faces.push((Surface::Turned(d), rings));
+                }
+                LOW | TOP => {
+                    let g = Ground::Slab(slab(&s.f, 0.0));
+                    let z = w.roll.at(s.f.at(s.poly[0], 0.0)[1] / m)[0];
+                    faces.push((Surface::High(Lift::level(z)), vec![(all(lines(&s.poly), g), false)]));
+                }
+                _ => {
+                    let g = slab(&s.f, 0.0);
+                    let mut rings = vec![(all(lines(&s.poly), Ground::Slab(g)), false)];
+                    if let Some((k, other)) = hole {
+                        // both sides of the bar draw the window in the directions of the first one
+                        let x = &mids[*k];
+                        if *other {
+                            // on the map of this side it turns the other way
+                            let a = &hollow[x.i][x.f];
+                            let turn = far_turn(a.to, size[0]);
+                            let here: Vec<Bend2> = x.w.iter().map(|c| c.map(|p| s.f.flat(add(a.f.at(p, a.back + s.back), [turn, 0.0, 0.0], -1.0)))).collect();
+                            rings.push((all(here, Ground::Slab(g)), false));
+                        } else {
+                            rings.push((all(x.w.clone(), Ground::Slab(g)), true));
+                        }
+                    }
+                    faces.push((Surface::Slab(g), rings));
+                }
+            }
+        }
+    }
+    // the outside and the inside of the whole wall
+    let (mut top, mut low) = ([vec![], vec![]], [vec![], vec![]]);
+    for (i, l) in whole.iter().enumerate() {
+        for s in l.iter().filter(|s| s.to == OUT || s.to == IN) {
+            let inner = s.to == IN;
+            let d = if inner { depth } else { 0.0 };
+            let mut ring = vec![];
+            for k in 0..s.poly.len() {
+                let (a, b) = (s.poly[k], s.poly[(k + 1) % s.poly.len()]);
+                let c = on(&straight(a, b));
+                ring.push((c, Ground::Strip(d)));
+                if a[1] < 1e-6 && b[1] < 1e-6 {
+                    low[inner as usize].push(c);
+                }
+                if a[1] > size[1] - 1e-6 && b[1] > size[1] - 1e-6 {
+                    top[inner as usize].push(c);
+                }
+            }
+            let mut rings = vec![(ring, inner)];
+            if let (Some(p), true) = (&ports[i][inner as usize], open[i]) {
+                rings.push((p.iter().map(|b| (on(b), Ground::Strip(d))).collect(), !inner));
+            }
+            faces.push((Surface::Turned(d), rings));
+        }
+    }
+    let mut s = Solid::new(&e.name, w.roll);
+    for (on, rings) in faces {
+        let rings = rings.into_iter().map(|(l, back)| {
+            let mut r: Vec<Use> = l.into_iter().filter_map(|(b, g)| s.edge(Path::On(Plan::Bend(b), g), back, b)).collect();
+            if back {
+                r.reverse();
+            }
+            r
+        }).collect();
+        s.face(on, rings);
+    }
+    for (f, g) in todo {
+        s.ruled(f, g, vec![]);
+    }
+    for (p, _) in ports.iter().zip(&open).filter(|p| *p.1) {
+        for b in p[0].iter().flatten() {
+            s.ruled(strip(on(b), 0.0), strip(on(b), e.wall), vec![]);
+        }
+        for b in p[1].iter().flatten() {
+            s.ruled(strip(on(b), depth - e.wall), strip(on(b), depth), vec![]);
+        }
+        s.openings += p.iter().flatten().count();
+    }
+    s.windows = mids.len();
+    ends(&mut s, e, [0.0, depth], top, low);
+    match s.open_edges() {
+        0 => Ok(s),
+        n => Err(format!("{n} edges of this foam don't close")),
+    }
+}
+/// how far the other cell of a side is turned around the object
+fn far_turn(to: usize, full: f64) -> f64 {
+    [0.0, -full, full][to % 3]
+}
+fn middle2(p: &[P2]) -> (P2, f64) {
+    (crate::height::middle(p), turned(p))
 }
