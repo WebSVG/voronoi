@@ -26,10 +26,10 @@ test('from above: every kind at its limits is closed, and the wall is as thick a
   for (let above = 0; above < ABOVE.length; above++) { const wall = 2, m = { h: 100, top: 100, low: 100, above, many: 6 }, d = edit(check({}), { count: 40, solid: { ...FLAT, object: 'lamp', net: 'hollows', puff: 0.5, wall, dims: { lamp: m } } }), full = volume(unpack(core(pack(d)))), thick = full / (Math.PI * bodyOf('lamp', sizesOf(d.solid))[0] * 100); assert.ok(thick > 1.3 && thick < 2.1, `${ABOVE[above]} ${thick}`); }
 });
 test('a box has rooms as large as it says, and walls between them', () => {
-  for (const edge of [0, 30]) for (const [nx, ny] of [[1, 1], [4, 3], [12, 1]]) for (const net of ['open', 'raised']) {
+  for (const edge of [1, 30]) for (const [nx, ny] of [[1, 1], [4, 3], [12, 1]]) for (const net of ['open', 'raised']) {
     const m = { nx, ny, rx: 15.2, ry: 20, h: 40, in: 80, thin: 1.2, edge }, d = edit(check({}), { count: 90, solid: { ...FLAT, object: 'box', net, puff: 1, wall: 2, dims: { box: m } } }), { pos, runs } = unpack(core(pack(d))), what = [edge, nx, ny, net].join(' '); assert.equal(unpack(core(pack(d, 'stl'))).open, 0, what);
     const [x] = size({ pos }); assert.ok(Math.abs(x - (nx * 15.2 + (nx - 1) * 1.2 + 4 + (net === 'raised' ? 2 : 0))) < 0.3, `${what} ${x}`);
-    // no point of any wall is inside a room, above its floor and away from its corners. The edge of a long box is found in steps of half a degree, so a sharp corner can be 0.4 mm off
+    // no point of any wall is inside a room, above its floor and away from its corners. The edge of a long box is found in steps of half a degree, so a small corner can be 0.4 mm off.
     const half = [(nx * 15.2 + (nx - 1) * 1.2) / 2, (ny * 20 + (ny - 1) * 1.2) / 2]; for (let i = 0; i < pos.length; i += 3) { if (pos[i + 2] < 2.1) continue; const near = [0, 1].map((k) => { const s = [15.2, 20][k], p = ((pos[i + k] + half[k]) % (s + 1.2) + s + 1.2) % (s + 1.2); return Math.abs(pos[i + k]) > half[k] ? -1 : Math.min(p, s - p); }); assert.ok(Math.min(...near) < 0.5 || (edge > 0 && Math.min(...near) < 2.3), `${what}: ${near} at ${pos.slice(i, i + 3)}`); }
   }
 });

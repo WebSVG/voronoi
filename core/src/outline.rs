@@ -56,6 +56,8 @@ pub struct Outline {
     turn: Vec<f64>,
     /// how far the wall is from the middle in each direction, at each depth
     inner: Vec<Vec<f64>>,
+    /// the size of the formula, as a part of the radius
+    scale: f64,
     /// the largest depth, as a part of the radius, and its step
     pub most: f64,
 }
@@ -106,7 +108,7 @@ impl Outline {
                 low.max(least * 0.05)
             }).collect()
         }).collect();
-        Outline { shape, turn, inner, most }
+        Outline { shape, turn, inner, scale: TAU / all, most }
     }
     /// a place of the round object. rad: its radius outside at this height, up: the height from 0 to 1
     fn put(&self, p: [f64; 3], rad: f64, up: f64) -> [f64; 3] {
@@ -118,7 +120,11 @@ impl Outline {
         let i = (along as usize).min(N - 1);
         let a = self.turn[i] + (self.turn[i + 1] - self.turn[i]) * (along - i as f64);
         let deep = 1.0 - r / rad;
-        let far = if deep <= 0.0 {
+        let far = if deep <= 0.0 && self.shape.kind == 5 {
+            // further out a box is a box again, exactly. The steps would miss a small corner of a long one
+            let (out, Shape { n, strength, .. }) = (-deep / self.scale, self.shape);
+            Shape { n: (n + out) / (1.0 + out), strength: (strength + out) / (1.0 + out), ..self.shape }.far(a - FRONT) * (1.0 + out) * self.scale
+        } else if deep <= 0.0 {
             around(&self.inner[0], a) - deep * self.lean(a)
         } else if deep < self.most {
             let q = deep / self.most * ROWS as f64;

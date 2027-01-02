@@ -10,7 +10,7 @@ export const OBJECTS = {
   vase: { kind: 1, open: false, dims: [tall(60, 240, 124), ['w', 'Widest', 40, 180, 84], ['at', 'Widest at', 20, 75, 34, '%'], ['neck', 'Neck', 16, 120, 30], ['foot', 'Foot', 25, 100, 72, '%'], ['flare', 'Rim opens', 0, 200, 0, '%', 5], ...FROM_ABOVE] },
   lamp: turned(true), pot: turned(false),
   // a box with rooms: the contents give the size, and the outer wall comes on top. Only the outer wall has cells
-  box: { kind: 0, open: false, rooms: true, dims: [['nx', 'Rooms across', 1, 12, 4, '', 1], ['ny', 'Rooms deep', 1, 8, 2, '', 1], ['rx', 'Width of a room', 8, 150, 30], ['ry', 'Depth of a room', 8, 150, 30], tall(15, 200, 60), ['in', 'Inner walls, height', 10, 100, 80, '%', 5], ['thin', 'Inner walls, thickness', 0.8, 5, 1.2, 'mm', 0.1], ['edge', 'Round corners', 0, 30, 6, '', 0.5]] },
+  box: { kind: 0, open: false, rooms: true, dims: [['nx', 'Rooms across', 1, 12, 4, '', 1], ['ny', 'Rooms deep', 1, 8, 2, '', 1], ['rx', 'Width of a room', 8, 150, 30], ['ry', 'Depth of a room', 8, 150, 30], tall(15, 200, 60), ['in', 'Inner walls, height', 10, 100, 80, '%', 5], ['thin', 'Inner walls, thickness', 0.8, 5, 1.2, 'mm', 0.1], ['edge', 'Round corners', 1, 30, 6, '', 0.5]] },
   // cells in space instead of around it, see core/src/foam.rs. bars, cells: what it can have
   ball: { kind: 3, foam: true, open: true, bars: [1.2, 5], cells: [12, 250], dims: [['w', 'Width', 40, 160, 70], ['skin', 'Skin', 1.2, 4, 1.4, '', 0.1]] }
 };
