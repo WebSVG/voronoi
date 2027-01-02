@@ -18,6 +18,8 @@
 //! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
 //! surface do nothing.
 //!
+//! A body of round parts has the jobs 20 (shape) and 21 (STL file), see `body` below.
+//!
 //! Out: four u32, the first one is the kind, then
 //! - kind 1, shape: count points, count triangles, count runs; f32 positions (3 each), i8 directions (4 each),
 //!   u32 corners (3 each), u32 runs (part and number of points), and for an exact shape u32 open edges.
@@ -63,6 +65,9 @@ fn head(kind: u32, count: usize, extra: usize, room: usize) -> Vec<u8> {
 fn work(job: &[u8]) -> Result<Vec<u8>, String> {
     let mut i = In { b: job };
     let what = i.num()?;
+    if what == 20.0 || what == 21.0 {
+        return body(&mut i, what == 21.0);
+    }
     let exact = what == 6.0 || what >= 9.0;
     if what >= 3.0 && !exact {
         return object(&mut i, what as u32);
@@ -157,6 +162,38 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
         for v in [foam::starts(&e) - 2.0 * wall, most].into_iter().chain(spans) {
             o.extend((v as f32).to_le_bytes());
         }
+    }
+    Ok(o)
+}
+/// A body of round parts, see `body.rs`: how far apart its points are, bar, wall, how open from 0 to 1, width of a cell, round, seed,
+/// then the parts: how many, and for each its soft joint, when it opens, hollow, colour, and 0 with a list of balls (x, y, z, radius) or
+/// 1 with an egg (middle, half sizes, two directions). Then the spots (middle, radius, size, when they open), and the seeds with
+/// a place of their own (from, direction), the eyes (from, direction, radius, how many cells around it, how far), and the disk (x, radius,
+/// height). Out: a shape with open edges, then u32 how many openings, cells and separate pieces, and how much of the edge of the disk sticks out, in percent.
+fn body(i: &mut In, stl: bool) -> Result<Vec<u8>, String> {
+    use crate::body::{build, Body, Cone, Form, Part};
+    fn p3(i: &mut In) -> Result<[f64; 3], String> { Ok([i.num()?, i.num()?, i.num()?]) }
+    let (step, bar, wall, open, cell, round, seed) = (i.num()?.clamp(0.3, 10.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.0, 1.0), i.num()?.clamp(3.0, 100.0), i.num()?.clamp(0.0, 1.0), i.num()? as u32);
+    let parts = (0..i.count()?).map(|_| {
+        let (soft, last, hollow, ink) = (i.num()?.max(0.01), i.num()?, i.num()? > 0.0, i.num()? as u32);
+        let form = if i.num()? == 0.0 {
+            let l = (0..i.count()?).map(|_| Ok([i.num()?, i.num()?, i.num()?, i.num()?.max(0.05)])).collect::<Result<Vec<_>, String>>()?;
+            if l.len() < 2 { return Err("A line needs two balls".to_string()); }
+            Form::Line(l.windows(2).map(|w| Cone::new(w[0], w[1])).collect())
+        } else {
+            let (c, r, u, v) = (p3(i)?, p3(i)?.map(|v| v.max(0.05)), p3(i)?, p3(i)?);
+            Form::Egg(c, r, crate::body::frame(u, v))
+        };
+        Ok(Part { ball: form.ball(), form, soft, last, hollow, ink })
+    }).collect::<Result<_, String>>()?;
+    let spots = (0..i.count()?).map(|_| Ok((p3(i)?, i.num()?.max(0.1), i.num()?.clamp(0.2, 5.0), i.num()?))).collect::<Result<_, String>>()?;
+    let aims = (0..i.count()?).map(|_| Ok((p3(i)?, p3(i)?))).collect::<Result<_, String>>()?;
+    let eyes = (0..i.count()?).map(|_| Ok((p3(i)?, p3(i)?, i.num()?.max(0.2), i.num()?.clamp(0.0, 30.0) as usize, i.num()?))).collect::<Result<_, String>>()?;
+    let disk = p3(i)?;
+    let made = build(Body { parts, spots, aims, eyes, disk, bar, wall, open, cell, round, seed, step })?;
+    let mut o = answer(&made.mesh, stl, true)?;
+    if !stl {
+        o.extend([made.openings as u32, made.cells as u32, made.pieces as u32, (made.bare * 100.0) as u32].iter().flat_map(|v| v.to_le_bytes()));
     }
     Ok(o)
 }

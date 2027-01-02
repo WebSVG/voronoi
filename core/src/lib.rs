@@ -3,6 +3,7 @@
 //! A job goes in as bytes and a shape comes out as bytes. The browser runs `run` as WebAssembly, the local server
 //! in `bin/dev.rs` runs the same function natively. The layout of the bytes is in `job.rs`.
 
+pub mod body;
 pub mod earcut;
 pub mod exact;
 pub mod flat;
