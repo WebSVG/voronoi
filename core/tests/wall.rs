@@ -35,7 +35,7 @@ fn kinds(only: usize) {
     let (name, kind, w, h, form, open) = SHAPES[only];
     for (cells, l) in [("5", sites(5, 1)), ("12", sites(12, 1)), ("60", sites(60, 2)), ("250", sites(250, 4)), ("honeycomb", rows(14, 10, 0.5)), ("squares", rows(12, 8, 0.0))] {
         for (bar, wall, round) in [(2.0, 1.6, 0.6), (1.2, 1.0, 0.0), (4.0, 2.0, 1.0), (1.2, 3.0, 0.3)] {
-            let e = Exact { kind, w, h, form, open, sites: l.clone(), bar, wall, gap: 0.0, round, face: 0, amount: 0.0, name: "test".into() };
+            let e = Exact { kind, w, h, form: voronoi_core::roll::form(&form), open, sites: l.clone(), bar, wall, gap: 0.0, round, face: 0, amount: 0.0, name: "test".into() };
             for want in [Kind::Net, Kind::Double, Kind::Foam] {
                 let (least, most) = match limits(&e, want) {
                     Ok(l) => l,
@@ -66,7 +66,7 @@ fn mixes(only: usize) {
     let (name, kind, w, h, form, open) = SHAPES[only];
     for (cells, l) in [("12", sites(12, 1)), ("40", sites(40, 2)), ("150", sites(150, 3)), ("300", sites(300, 4)), ("honeycomb", rows(14, 10, 0.5)), ("squares", rows(12, 8, 0.0))] {
         for (bar, wall, round) in [(2.0, 1.6, 0.6), (1.2, 1.0, 0.0), (4.0, 2.0, 1.0)] {
-            let e = Exact { kind, w, h, form, open, sites: l.clone(), bar, wall, gap: 0.0, round, face: 0, amount: 0.0, name: "test".into() };
+            let e = Exact { kind, w, h, form: voronoi_core::roll::form(&form), open, sites: l.clone(), bar, wall, gap: 0.0, round, face: 0, amount: 0.0, name: "test".into() };
             let (from, most) = (starts(&e), deepest(&e));
             for depth in [from - 0.2, from + 0.1, from * 1.15, from * 1.5, from * 2.0, most] {
                 if depth > most {
@@ -158,7 +158,7 @@ fn nothing_overlaps() {
     for (shape, count, depth, want) in [(0, 150, 10.0f64, None), (0, 250, 14.0, None), (2, 100, 12.0, None), (3, 60, 20.0, None), (6, 60, 9.0, None), (4, 200, 0.0, Some(Kind::Foam)), (4, 100, 30.0, Some(Kind::Foam)), (2, 150, 0.0, Some(Kind::Foam)), (0, 100, 12.0, Some(Kind::Net))] {
         let (_, kind, w, h, form, open) = SHAPES[shape];
         let r = w / 2.0;
-        let e = Exact { kind, w, h, form, open, sites: sites(count, 5), bar: 2.0, wall: 1.4, gap: 0.0, round: 0.5, face: 0, amount: 0.0, name: "test".into() };
+        let e = Exact { kind, w, h, form: voronoi_core::roll::form(&form), open, sites: sites(count, 5), bar: 2.0, wall: 1.4, gap: 0.0, round: 0.5, face: 0, amount: 0.0, name: "test".into() };
         let m = deep(&e, depth.min(deepest(&e)), 2, want).unwrap().0.mesh(0.05).0;
         let at = |i: u32| [0, 1, 2].map(|e| m.pos[i as usize * 3 + e] as f64);
         for _ in 0..200 {

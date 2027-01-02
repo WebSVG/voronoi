@@ -1,8 +1,8 @@
 import { makeTour } from './tour.js';
 import { makeLibrary, teaser, known, titled, read } from './library.js';
 import { inside, regionArea, toPath, ringPath, toSvg, SKINS, skinOf, toDxf, readSvg, joinParts, bounds } from '../engine/index.js';
-import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, barRamp, onlyBars, inks, withInks, sizesOf } from './design.js';
-import { nameOf } from './objects.js';
+import { UNIT, LIM, edit, check, region, work, colour, toFile, fromFile, toLink, fromLink, fromLibrary, libraryLink, frameColour, wear, placed, WHITE, fitBars, shaped, bring, keepSteps, lastSteps, climbing, barRamp, onlyBars, inks, withInks, allOf } from './design.js';
+import { nameOf, wideOf } from './objects.js';
 import { SECTIONS, HINTS, nextShape, show } from './sections.js';
 import { ico } from './icons.js';
 
@@ -26,7 +26,7 @@ const change = (key, patch) => {
 };
 const load = (next, text) => { if (!next) { say(text || 'This file could not be read.'); return false; } past.push(d); future = []; lastKey = null; spot = null; parts = null; const was = d; d = next; left(was); zoom = null; later(); return true; };
 // only a flat piece has an outline, so choosing one ends the wrapping
-const left = (was) => { if (was?.flat && !d.flat) say(`This is a flat piece again, no longer wrapped around the ${nameOf(was.solid.object)}. Undo brings the ${nameOf(was.solid.object)} back.`); };
+const left = (was) => { if (was?.flat && !d.flat) say(`This is a flat piece again, no longer wrapped around the ${nameOf(was.solid)}. Undo brings the ${nameOf(was.solid)} back.`); };
 const step = (from, to) => { if (!from.length) return; $('note').hidden = true; to.push(d); d = from.pop(); lastKey = null; spot = null; later(); };
 const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); clearTimeout(saveT); saveT = setTimeout(() => store.set('design', d), 400); };
 const say = (t) => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { $('note').hidden = true; }, 6000); };
@@ -69,7 +69,7 @@ const preview = () => {
 // a cell centre in pixels: smaller on a small screen and where the cells are small
 const dotSize = (n, k) => Math.min(small() ? 5.5 : 8, Math.max(3, 0.16 * Math.sqrt(regionArea(region(n)) / n.pts.length) / k));
 const draw = () => {
-  $('sheet').hidden = !d.flat; if (d.flat) { const t = `<b>Your ${nameOf(d.solid.object)}, laid flat.</b> The dashed sides are joined. What you change here changes in 3D too.`; if ($('sheet').innerHTML !== t) $('sheet').innerHTML = t; }
+  $('sheet').hidden = !d.flat; if (d.flat) { const t = `<b>Your ${nameOf(d.solid)}, laid flat.</b> The dashed sides are joined. What you change here changes in 3D too.`; if ($('sheet').innerHTML !== t) $('sheet').innerHTML = t; }
   V = view(); const k = V.u, next = preview(), n = next ? next.n : d, mark = next ? next.i : drag && !drag.tap ? drag.i : tool !== 'add' && spot !== null ? spot : undefined, size = dotSize(n, V.u), dot = (n.skin ? n.pts.filter((p) => inside([p[0] * d.w, p[1] * d.h], region(n))) : n.pts).map((p) => `M${p[0] * d.w} ${p[1] * d.h}h0`).join('');
   svg.setAttribute('viewBox', [V.x, V.y, V.bw * k, V.bh * k].join(' '));
   svg.innerHTML = `${d.fx ? `<filter id="fx" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="turbulence" baseFrequency="${d.turb / 1000}" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${d.disp}" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
@@ -141,7 +141,7 @@ const sync = () => {
   SECTIONS.forEach((x) => { $('sum-' + x.id).textContent = x.sum(d); });
   document.querySelector('[data-do=undo]').disabled = !past.length; document.querySelector('[data-do=redo]').disabled = !future.length; document.querySelector('[data-do=fit]').hidden = !zoom;
   grey('contrastbox', d.follow || d.skin || d.density === 'even'); for (const k of ['densitybox', 'evenbox', 'relaxbox']) grey(k, d.follow || !!d.skin); grey('fxbox', !d.fx); grey('cellcol', d.look === 'lines' || (d.look === 'frame' && !barRamp(d))); grey('framecol', d.look === 'lines' || d.look === 'pieces' || !!barRamp(d)); document.querySelector('#cellcol h3').textContent = barRamp(d) && d.look !== 'pieces' ? 'Colours of the bars' : 'Cells colours'; swatches(); $('skinnote').hidden = !d.skin; if (d.skin) $('skinname').textContent = skinOf(d.skin).t; $('mixer').textContent = placed(d) ? 'Mix colours' : d.palette ? 'Mix again' : 'Random colours'; document.querySelector('[data-do=colours]').disabled = !!d.palette && d.look === 'frame' && !!barRamp(d); $('colnote').textContent = colourNote(); $('frame').value = frameNow(d); document.querySelector('[data-do=auto]').setAttribute('aria-pressed', !d.frame); $('look').firstElementChild.innerHTML = THEME_ICON[theme.get()]; $('look').title = `${THEME[theme.get()]}. Click for: ${THEME[theme.next()].toLowerCase()}`; $('look').setAttribute('aria-label', `Light or dark: ${$('look').title}`); document.querySelector('[data-do=one]').setAttribute('aria-pressed', d.flat && onlyBars(d) ? !barRamp(d) : !d.colours && !d.palette); grey('barsbox', d.look === 'lines'); $('lookhint').textContent = HINTS[d.look]; $('toolnote').textContent = toolNote();
-  for (const id of ['sizehint', 'outhint', 'barhint']) $(id).hidden = !d.flat; if (d.flat) { const o = nameOf(d.solid.object), m = sizesOf(d.solid), n = (v) => `${show(v, d.unit)} ${d.unit}`; $('sizehint').textContent = `The size of the flat sheet and of the files saved here. Rolled up in 3D, the ${o} is ${n(d.w / Math.PI)} wide and ${n(m.h)} high. The sheet is higher, because it shows cells at narrow places larger than they are on the ${o}. A new size here changes the ${o} too. ${d.solid.dense ? 'Its cells keep their size, so some are added or go.' : 'Its cells stay the same and stretch.'} You choose that in 3D, under Turn 2D into 3D.`; $('outhint').textContent = `Only a flat piece has an outline. Choosing one here ends the wrapping around the ${o}.`; $('barhint').textContent = `Bar width and roundness are the same in 3D. Outer rim and tool diameter are only for the flat sheet.`; }
+  for (const id of ['sizehint', 'outhint', 'barhint']) $(id).hidden = !d.flat; if (d.flat) { const o = nameOf(d.solid), m = allOf(d.solid), n = (v) => `${show(v, d.unit)} ${d.unit}`; $('sizehint').textContent = `The size of the flat sheet and of the files saved here. Rolled up in 3D, the ${o} is ${n(wideOf(d.solid.object, m))} wide and ${n(m.h)} high. The sheet is higher, because it shows cells at narrow places larger than they are on the ${o}. A new size here changes the ${o} too. ${d.solid.dense ? 'Its cells keep their size, so some are added or go.' : 'Its cells stay the same and stretch.'} You choose that in 3D, under Turn 2D into 3D.`; $('outhint').textContent = `Only a flat piece has an outline. Choosing one here ends the wrapping around the ${o}.`; $('barhint').textContent = `Bar width and roundness are the same in 3D. Outer rim and tool diameter are only for the flat sheet.`; }
   $('bpic').textContent = d.density === 'picture' ? 'Change picture' : 'Use a picture'; $('bpic').setAttribute('aria-pressed', d.density === 'picture');
   $('pic').hidden = !d.fx; $('bdxf').disabled = d.fx; $('bsvg').textContent = d.fx ? 'Save picture' : 'Save SVG';
   thumb(); drawParts(); track();
@@ -291,7 +291,7 @@ const library = makeLibrary({
   design: async (ref) => { try { load(bring(d, fromLibrary(await read(ref), ref)), 'This design could not be read.'); } catch (e) { lost(e); } },
   simple: (id) => { zoom = null; change('shape' + Date.now(), { shape: id }); },
   shape: async (ref, title) => { try { const p = await other(ref, title); zoom = null; change('shape' + Date.now(), p); } catch (e) { lost(e); } },
-  pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say(d.flat && d.solid.net === 'open' ? `Your ${nameOf(d.solid.object)} is an open net, so its bars take the colours, from the foot to the top. Each cell has its own on a closed surface in 3D.` : 'The colours show when you make Pieces or Both.'); },
+  pattern: (id, take) => { change('skin' + Date.now(), wear(d, id, take)); if (take !== 'cells' && ['frame', 'lines'].includes(d.look)) say(d.flat && d.solid.net === 'open' ? `Your ${nameOf(d.solid)} is an open net, so its bars take the colours, from the foot to the top. Each cell has its own on a closed surface in 3D.` : 'The colours show when you make Pieces or Both.'); },
   drawPattern: (id, take) => picture(edit(d, wear(d, id, take))), drawSimple: (id) => picture(edit(d, { shape: id })), drawShape: async (ref, title) => picture(edit(d, await other(ref, title)))
 });
 // a few cells of a pattern in a plain square

@@ -11,7 +11,7 @@ pub type P = [f64; 2];
 pub struct Job {
     /// 1 vase (foot, neck, where it is widest), otherwise a straight side (width below, above, belly). As parts of `w`
     pub kind: u32,
-    pub form: [f64; 3],
+    pub form: Form,
     pub w: f64,
     pub tall: f64,
     /// no floor
@@ -33,14 +33,32 @@ pub enum Cells {
     /// part of a full turn and part of the height on the strip, 0 to 1 each
     Own(Vec<P>),
 }
-/// the radius at the height t (0 to 1), as a part of half the width
-pub fn profile(kind: u32, t: f64, [a, b, c]: [f64; 3]) -> f64 {
+/// the numbers of a side line, see `profile`. The last ones can be 0
+pub type Form = [f64; 6];
+pub fn form(l: &[f64]) -> Form {
+    let mut f = [0.0; 6];
+    f[..l.len()].copy_from_slice(l);
+    f
+}
+/// The radius at the height t (0 to 1), as a part of half the width. The same as `radius` in app/objects.js.
+/// 1: foot, neck, where it is widest, rim, and where the neck is, or 0 for a neck that is the rim.
+/// Otherwise: below, above, belly, how the side bends from -1 to 1, how many rings, and how far they stand out
+pub fn profile(kind: u32, t: f64, [a, b, c, d, e, f]: Form) -> f64 {
     let s = |x: f64| x * x * (3.0 - 2.0 * x);
-    match kind {
-        1 if t < c => a + (1.0 - a) * s(t / c),
-        1 => 1.0 + (b - 1.0) * s((t - c) / (1.0 - c)),
-        _ => a + (b - a) * t + c * 4.0 * t * (1.0 - t),
+    if kind == 1 {
+        return if t < c {
+            a + (1.0 - a) * s(t / c)
+        } else if e == 0.0 {
+            1.0 + (b - 1.0) * s((t - c) / (1.0 - c))
+        } else if t < e {
+            1.0 + (b - 1.0) * s((t - c) / (e - c))
+        } else {
+            b + (d - b) * ((t - e) / (1.0 - e)).powi(2)
+        };
     }
+    let g = if d == 0.0 { t } else if d > 0.0 { (1.0 - d) * t + d * (1.0 - (1.0 - t).powi(3)) } else { (1.0 + d) * t - d * t.powi(3) };
+    let r = a + (b - a) * g + c * 4.0 * t * (1.0 - t);
+    if f == 0.0 { r } else { r + f * (std::f64::consts::PI * e * t).sin().powi(2) }
 }
 /// the same numbers as in the editor
 struct Rnd(i32);
@@ -98,7 +116,7 @@ pub struct Roll {
     pub long: f64,
 }
 impl Roll {
-    fn new(shape: u32, form: [f64; 3], half: f64, z0: f64, z1: f64, tall: f64) -> Roll {
+    fn new(shape: u32, form: Form, half: f64, z0: f64, z1: f64, tall: f64) -> Roll {
         // equal steps of the strip: dv = ds / r
         let m = 4000;
         let rad = |z: f64| half * profile(shape, (z / tall).clamp(0.0, 1.0), form);

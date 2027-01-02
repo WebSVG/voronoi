@@ -10,6 +10,7 @@ Plain JavaScript modules, no build step and no server code. Start a web server i
 | `../engine/skins.js` | The patterns: rules that place the cells of any outline and choose their colours |
 | `design.js` | The settings of a design, and saving and opening designs, links and seeds of the classic editor |
 | `objects.js` | The objects of the 3D page that the cells can be rolled around |
+| `recipes.js` | What people choose to start from, one line of data each. `core/tests/recipes.test.mjs` checks them all |
 | `sections.js` | The sections of the panel and their controls |
 | `icons.js` | Draws an icon |
 | `library.js`, `library/` | Choosing by picture: the first section, the full pages for patterns, shapes and ready designs, the small pictures of the shapes (`shapes.js`), and one design (`.json`) and one small picture (`.svg`) for each reference. Links use the references, so never change or reuse one |

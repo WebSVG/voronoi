@@ -14,7 +14,9 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 | `drawing.js` | The drawing with measures on the cut, as SVG. It gets places on the screen from the viewer and is painted in the same frame as the object |
 | `three-mf.js` | Writes a 3MF file |
 | `ready.js`, `ready/` | The 27 ready designs in 3D and their pictures, with licence CC0 |
-| `../app/objects.js` | The vase and the lamp shade: their sizes and limits, CC0 |
+| `../app/objects.js` | The objects: their sizes and limits, and the groups people choose from, CC0 |
+| `../app/recipes.js` | Starting forms of each group, one line of data each, CC0 |
+| `../core/src/outline.rs` | Objects that are not round from above, and the rooms of a box |
 | `three/` | three.js 0.187.0, unchanged, with its licence. Taken from npm |
 | `core.wasm` | The core, built by `node core/build.mjs`. Commit it together with a change in `../core` |
 

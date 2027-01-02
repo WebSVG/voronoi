@@ -1,27 +1,29 @@
 // The drawing with measures that lies on the cut of an object. It only makes SVG: a place in mm becomes a place on the screen by P, which the page gives.
 // A place of the drawing is [x, z]: x from the middle axis to the right, z up from the ground. Its outline is the one of ../app/objects.js.
-import { OBJECTS, bodyOf, radius } from '../app/objects.js';
+import { OBJECTS, bodyOf, radius, aboveOf } from '../app/objects.js';
 export const mm = (v) => String(Math.round(v * 10) / 10);
 const N = 72, turns = (n = N) => Array.from({ length: n + 1 }, (_, i) => i / n), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-/** m: the sizes of the object, wall, twin (the depth behind the first net) and became. Gives the outline to the right of the axis, outside and inside */
+/** m: the sizes of the object, wall, twin (the depth behind the first net) and became. Gives the outline to the right of the axis, outside and inside. left: the same to the left, for what isn't round */
 export const outline = (o, m) => {
   const [w, h, form] = bodyOf(o, m);
   if (o === 'ball') { const arc = (r) => turns().map((t) => [r * Math.sin(Math.PI * t), w / 2 - r * Math.cos(Math.PI * t)]); return { w, h, out: arc(w / 2), inn: arc(w / 2 - m.skin), thick: m.skin, r: (z) => Math.sqrt(Math.max(0, z * (w - z))) }; }
-  const { kind, open } = OBJECTS[o], r = (z) => w / 2 * radius(kind, Math.min(1, Math.max(0, z / h)), form), thick = m.became === 'net' || !m.twin ? m.wall + (m.twin || 0) : 2 * m.wall + m.twin, base = open ? 0 : Math.max(m.wall, 1.2), e = h / 400;
-  return { w, h, r, thick, out: turns().map((t) => [r(h * t), h * t]), inn: turns().map((t) => { const z = base + (h - base) * t; return [Math.max(0.5, r(z) - thick * Math.hypot(1, (r(z + e) - r(z - e)) / (2 * e))), z]; }) };
+  const { kind, open } = OBJECTS[o], r = (z) => w / 2 * radius(kind, Math.min(1, Math.max(0, z / h)), form), thick = m.became === 'net' || !m.twin ? m.wall + (m.twin || 0) : 2 * m.wall + m.twin, base = open ? 0 : Math.max(m.wall, 1.2), e = h / 400, above = aboveOf(m);
+  const side = (k) => { const q = (z) => r(z) * (above ? above.cross(Math.min(1, Math.max(0, z / h)))[k] : 1); return { r: q, out: turns().map((t) => [q(h * t), h * t]), inn: turns().map((t) => { const z = base + (h - base) * t; return [Math.max(0.5, q(z) - thick * Math.hypot(1, (r(z + e) - r(z - e)) / (2 * e))), z]; }) }; };
+  return { w, h, thick, ...side(0), left: above && side(1) };
 };
 /** what is measured. a, b: the ends of its line. off: the line stands beside the object, on this side. from: where its thin lines start. level: a width at this height. hold: the dot, and what a place of it means. lens: a thin one, shown in the magnifier */
 export const measures = (o, m) => {
-  const { w, h, r } = outline(o, m);
+  const { w: round, h, r, left } = outline(o, m), w = o === 'ball' ? round : 2 * Math.max(m.w / 2 || 0, r(0), r(h)), l = left?.r || r;
   if (o === 'ball') return { w: { a: [-w / 2, h / 2], b: [w / 2, h / 2], level: h / 2, hold: [[w / 2, h / 2], (x) => ({ w: 2 * x })] }, skin: { lens: [w / 2 * Math.sin(2.1), h / 2 - w / 2 * Math.cos(2.1)] } };
-  const tall = { a: [-w / 2, 0], b: [-w / 2, h], off: [-1, 0], from: [[-r(0), 0], [-r(h), h]], hold: [[0, h], (x, z) => ({ h: z })] }, thin = { lens: [r(h * 0.72), h * 0.72] }, wide = (x, z, k, off) => ({ a: [-x, z], b: [x, z], off, level: z, hold: [[x, z], (q) => ({ [k]: 2 * q })] });
-  if (o === 'vase') { const z = h * m.at / 100; return { h: tall, w: { ...wide(w / 2, z, 'w'), hold: [[w / 2, z], (x, y) => ({ w: 2 * x, at: y / h * 100 })] }, at: { a: [w / 2, 0], b: [w / 2, z], off: [1, 0], from: [[r(0), 0], [w / 2, z]] }, neck: wide(m.neck / 2, h, 'neck', [0, 1]), wall: thin, twin: thin }; }
-  const mid = (m.top + m.low) / 4; return { h: tall, top: wide(m.top / 2, h, 'top', [0, 1]), low: wide(m.low / 2, 0, 'low', [0, -1]), belly: { a: [mid, h / 2], b: [mid + m.belly, h / 2], hold: [[mid + m.belly, h / 2], (x) => ({ belly: x - mid })] }, wall: thin, twin: thin };
+  const tall = { a: [-w / 2, 0], b: [-w / 2, h], off: [-1, 0], from: [[-l(0), 0], [-l(h), h]], hold: [[0, h], (x, z) => ({ h: z })] }, thin = { lens: [r(h * 0.72), h * 0.72] }, wide = (x, z, k, off) => ({ a: [-x, z], b: [x, z], off, level: z, hold: [[x, z], (q) => ({ [k]: 2 * q })] });
+  if (OBJECTS[o].kind === 1) { const z = h * m.at / 100, neck = h * (bodyOf(o, m)[2][4] || 1), w = m.w; return { h: tall, w: { ...wide(w / 2, z, 'w'), hold: [[w / 2, z], (x, y) => ({ w: 2 * x, at: y / h * 100 })] }, at: { a: [w / 2, 0], b: [w / 2, z], off: [1, 0], from: [[r(0), 0], [w / 2, z]] }, neck: wide(m.neck / 2, neck, 'neck', [0, neck < h ? 0 : 1]), wall: thin, twin: thin }; }
+  if (m.nx) { const a = m.nx * m.rx / 2 + (m.nx - 1) * m.thin / 2, z = h * 0.55; return { h: tall, rx: { a: [-a, z], b: [-a + m.rx, z] }, wall: thin, twin: thin }; }
+  const mid = m.curve || m.rings || m.above ? r(h / 2) - m.belly : (m.top + m.low) / 4; return { h: tall, top: wide(m.top / 2, h, 'top', [0, 1]), low: wide(m.low / 2, 0, 'low', [0, -1]), belly: { a: [mid, h / 2], b: [mid + m.belly, h / 2], hold: [[mid + m.belly, h / 2], (x) => ({ belly: x - mid })] }, wall: thin, twin: thin };
 };
 
 const path = (pts) => 'M' + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L'), flip = (l) => l.map(([x, z]) => [-x, z]), line = (P, l) => path(l.map(([x, z]) => P(x, z)));
-const section = (P, o, m) => { const { out, inn } = outline(o, m), back = inn.slice().reverse(); return OBJECTS[o].open ? [[...out, ...back], flip([...out, ...back])].map((l) => line(P, l) + 'Z').join('') : line(P, [...out, ...back, ...flip(inn), ...flip(out).reverse()]) + 'Z'; };
+const section = (P, o, m) => { const { out, inn, left } = outline(o, m), b = left || { out, inn }, back = (l) => l.slice().reverse(); return OBJECTS[o].open ? [[...out, ...back(inn)], flip([...b.out, ...back(b.inn)])].map((l) => line(P, l) + 'Z').join('') : line(P, [...out, ...back(inn), ...flip(b.inn), ...flip(b.out).reverse()]) + 'Z'; };
 const paper = (P, w, h) => { let s = ''; const a = Math.ceil(w / 20 + 1) * 10, b = Math.ceil(h / 10 + 0.5) * 10; for (let x = -a; x <= a; x += 10) s += line(P, [[x, 0], [x, b]]); for (let z = 0; z <= b; z += 10) s += line(P, [[-a, z], [a, z]]); return `<path class="dgrid" d="${s}"/>`; };
 /** words along a line, readable from the left or from below. away: the side of the line they stand on, as a place on the screen to keep away from */
 const words = (A, B, t, hot, away) => {
@@ -46,7 +48,7 @@ const lens = (P, at, W, o, m, on, name) => {
  * eye: { az, el } where it looks from, the cut faces az = -90°. on: the size that is touched. help: it was touched a moment ago. gap: mm between the object and its lines
  */
 export const draw = ({ o, m, P, F, ring, eye, on, help, gap, W, name, full }) => {
-  const { w, h, out } = outline(o, m), x = measures(o, m), face = -Math.sin(eye.az) * Math.cos(eye.el), behind = !P || face < 0.02, side = Math.abs(face), mid = F(0, h / 2), px = dist(F(-10, h / 2), F(10, h / 2)) / 20 || 1, say = (k) => k === 'at' ? `${mm(h * m.at / 100)} mm` : `${mm(m[k])} mm`, hot = (k) => k === on ? 'hot' : '';
+  const { w, h, out, left } = outline(o, m), x = measures(o, m), face = -Math.sin(eye.az) * Math.cos(eye.el), behind = !P || face < 0.02, side = Math.abs(face), mid = F(0, h / 2), px = dist(F(-10, h / 2), F(10, h / 2)) / 20 || 1, say = (k) => k === 'at' ? `${mm(h * m.at / 100)} mm` : `${mm(m[k])} mm`, hot = (k) => k === on ? 'hot' : '';
   // how much of its true length a line on the cut shows from here, 0 to 1
   const clear = (e) => { const [a, b] = placed(e, gap), l = dist(a, b) * px; return behind ? 0 : l < 1 ? 1 : dist(P(...a), P(...b)) / l; }, list = Object.entries(x).filter(([, e]) => e.a).sort(([k]) => k === on ? 1 : -1); let s = '';
   if (!behind) {
@@ -57,7 +59,7 @@ export const draw = ({ o, m, P, F, ring, eye, on, help, gap, W, name, full }) =>
   if (!behind && side > 0.35) for (const [k, e] of list) if (e.hold) { const [a, b] = P(...e.hold[0]); s += `<circle class="dk ${hot(k)}" cx="${a}" cy="${b}" r="9"/><circle class="dhit" data-hold="${k}" cx="${a}" cy="${b}" r="24"/>`; }
   // the touched size is hard to see on the cut from here: for a moment it gets lines of its own
   const e = x[on]; if (help && e?.a && clear(e) < 0.55) {
-    const t = `${name(on)} ${say(on)}`, shape = (Q) => `<path class="dhelp" d="${line(Q, [...out, ...flip(out).reverse()])}Z"/>`;
+    const t = `${name(on)} ${say(on)}`, shape = (Q) => `<path class="dhelp" d="${line(Q, [...out, ...flip((left || { out }).out).reverse()])}Z"/>`;
     if (e.level !== undefined) { const r = e.b[0], q = eye.az + Math.PI / 2; s += `<path class="dm hot" d="${path(turns().map((t) => ring(r, t * 2 * Math.PI, e.level)))}"/>` + dimension(ring(-r, q, e.level), ring(r, q, e.level), t, 'hot'); }
     else if (eye.el < 1) { const [a, b] = placed(e, gap); s += shape(F) + dimension(F(...a), F(...b), t, 'hot', e.off ? mid : null); }
     else { const k = Math.min(110 / w, 110 / h), Q = (a, b) => [88 + a * k, 152 - b * k]; s += `<rect class="dcard" x="8" y="8" width="160" height="162" rx="8"/>` + shape(Q) + dimension(Q(...e.a), Q(...e.b), '', 'hot') + `<text class="hot" text-anchor="middle" x="88" y="28">${t}</text>`; } // from above a height is only a dot
