@@ -849,7 +849,17 @@ fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
             Some(round(&common(&a.poly, &b.poly, [e.bar * 0.06 * big, e.bar * 0.5 * big], 0.05 * big, 1.5 * big * big)?))
         }));
     }
-    let mut open: Vec<bool> = ports.iter().map(|p| p.iter().any(|p| p.is_some())).collect();
+    // windows in the flat ends, as if the foam had been cut there. An object with a floor has only one such end
+    let tips: Vec<[Option<Vec<Bend2>>; 2]> = (0..n).map(|i| [LOW, TOP].map(|to| {
+        if to == LOW && !e.open {
+            return None;
+        }
+        let (a, b) = (hollow[i].iter().find(|s| s.to == to)?, whole[i].iter().find(|s| s.to == to)?);
+        let big = w.scale(a.f.at(middle2(&a.poly).0, 0.0));
+        // the edges of an end are curves, so a window stays further away from them than on the sides, where they are lines
+        Some(round(&common(&a.poly, &b.poly, [(e.bar * 0.06).max(0.35) * big, (e.bar * 0.5).max(0.5) * big], 0.05 * big, 1.5 * big * big)?))
+    })).collect();
+    let mut open: Vec<bool> = ports.iter().zip(&tips).map(|(p, t)| p.iter().chain(t).any(|p| p.is_some())).collect();
     while let Some(m) = mids.iter().find(|m| open[m.i] != open[m.j]) {
         (open[m.i], open[m.j]) = (true, true);
     }
@@ -874,6 +884,7 @@ fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
     // the sides of the cells, with everything they need, so that the wall itself can go into the solid
     type Lines = Vec<(Bend2, Ground)>;
     let mut faces: Vec<(Surface, Vec<(Lines, bool)>)> = vec![];
+    let mut cuts: [Vec<Lines>; 2] = [vec![], vec![]];
     for (i, l) in hollow.iter().enumerate() {
         for (s, hole) in l.iter().zip(&holes[i]) {
             let lines = |p: &[P2]| -> Vec<Bend2> { (0..p.len()).map(|k| straight(p[k], p[(k + 1) % p.len()])).collect() };
@@ -893,7 +904,15 @@ fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
                 LOW | TOP => {
                     let g = Ground::Slab(slab(&s.f, 0.0));
                     let z = w.roll.at(s.f.at(s.poly[0], 0.0)[1] / m)[0];
-                    faces.push((Surface::High(Lift::level(z)), vec![(all(lines(&s.poly), g), false)]));
+                    let mut rings = vec![(all(lines(&s.poly), g), false)];
+                    let top = (s.to == TOP) as usize;
+                    if let Some(p) = &tips[i][top] {
+                        rings.push((all(p.clone(), g), true));
+                        let end = Ground::Slab(slab(&s.f, ends_[top]));
+                        todo.extend(p.iter().map(|c| (Path::On(Plan::Bend(*c), g), Path::On(Plan::Bend(*c), end))));
+                        cuts[top].push(all(p.clone(), end));
+                    }
+                    faces.push((Surface::High(Lift::level(z)), rings));
                 }
                 _ => {
                     let g = slab(&s.f, 0.0);
@@ -965,7 +984,9 @@ fn wall_of(e: &Exact, depth: f64, cells: &[P3]) -> Result<Solid, String> {
         s.openings += p.iter().flatten().count();
     }
     s.windows = mids.len();
-    ends(&mut s, e, [0.0, depth], top, low);
+    s.openings += cuts.iter().flatten().count();
+    let holes = cuts.map(|l| l.into_iter().map(|l| l.into_iter().filter_map(|(b, g)| s.edge(Path::On(Plan::Bend(b), g), false, b)).collect()).collect());
+    ends(&mut s, e, [0.0, depth], top, low, holes);
     match s.open_edges() {
         0 => Ok(s),
         n => Err(format!("{n} edges of this foam don't close")),

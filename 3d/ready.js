@@ -1,10 +1,12 @@
 // The ready designs in 3D. Each one is an ordinary design: any part of it can be changed or swapped afterwards.
 // from: the design of ../app/library it starts from, or null. d: what changes in the drawing. solid: relief and form, as in ../app/design.js
+// nature: a style of ./nature.js, which then sets the cells, the bars, the depth and the colours
 // look: from where it is shown first, how far around and how high. t, use, how, print: the words on the page
 import { check, edit, fromLibrary } from '../app/design.js';
 import { read } from '../app/library.js';
+import { natureOf } from './nature.js';
 
-export const GROUPS = ['Vases and lamps', 'To use every day', 'For the wall and the window', 'For a shelf, or as a gift'];
+export const GROUPS = ['Vases and lamps', 'To use every day', 'For the wall and the window', 'For a shelf, or as a gift', 'Foam from nature, a trial'];
 export const READY = [
   { id: 'netvase', t: 'Net vase', group: 0, use: 'Dry flowers, or a glass with water inside it.', how: 'The cells of a flat drawing are rolled around a vase. They keep their angles, so none looks stretched.', print: 'Easy. The neck leans in only a little.', look: [-0.95, 0.35],
     from: null, d: { count: 150, gap: 2.8, round: 60, even: 4, seed: 1 },
@@ -86,6 +88,14 @@ export const READY = [
     solid: { look: 'facets', amounts: { facets: 4 }, floor: 3, high: 'inside', climb: 4, mixed: 0, tilt: 'right', tone: 'climb', ramp: ['#ffd27a', '#f79a52', '#ef7b45', '#d9512f'] } },
   { id: 'cat', t: 'Standing cat', group: 3, use: 'A bookend with a weight, or a figure for the window.', how: 'The outline of a sitting cat is known at once. Cut thick, it stands on its own foot, and you see through it.', print: 'Easy flat.', look: [-1.15, 0.2],
     from: 'A05', d: { gap: 2.4, rim: 3, frame: '#d9864a' },
-    solid: { look: 'raised', amounts: { raised: 14 }, floor: 0, stand: true } }
+    solid: { look: 'raised', amounts: { raised: 14 }, floor: 0, stand: true } },
+  { id: 'soapfoam', t: 'Soap foam', group: 4, use: 'To hold, or to hang in a window.', how: 'In dry foam the water has run out, and only thin edges are left between large bubbles of mixed sizes.', print: 'Needs care. The bars are thin, and the ball has no flat foot.', look: [-0.95, 0.35],
+    from: null, d: { seed: 3 }, nature: 'soap', solid: { object: 'ball', dims: { ball: { w: 90, skin: 1.2 } } } },
+  { id: 'lavafoam', t: 'Lava foam', group: 4, use: 'Around a small LED lamp. Keep it away from hot bulbs.', how: 'Reticulite is the lightest stone. Fountains of lava blow it up until every wall bursts, and a golden net of glass edges is left.', print: 'Needs care. The bars are thin, so print slowly and without supports inside.', look: [-0.95, 0.5],
+    from: null, d: { seed: 2 }, nature: 'lava', solid: { object: 'lamp', dims: { lamp: { h: 90, top: 104, low: 124, belly: 6 } } } },
+  { id: 'pith', t: 'Plant pith', group: 4, use: 'Pens, brushes or dry grasses, on a small plate because it has no floor.', how: 'The soft middle of an elder stem is made of even cells. They have nearly 14 sides, the number that Lord Kelvin found for an ideal foam in 1887.', print: 'Needs care. The cells inside are hard to reach, so print without supports there.', look: [-0.95, 0.75],
+    from: null, d: { seed: 4 }, nature: 'pith', solid: { object: 'lamp', dims: { lamp: { h: 105, top: 92, low: 92 } } } },
+  { id: 'milkfoam', t: 'Milk foam', group: 4, use: 'A bowl for fruit or small things.', how: 'In wet foam the bubbles stay round, because there is much milk between them. They only meet in small windows.', print: 'Easier than the others, because the bars are thick.', look: [-0.95, 0.4],
+    from: null, d: { seed: 6 }, nature: 'milk', solid: { object: 'vase', dims: { vase: { h: 85, w: 135, at: 62, neck: 120 } } } }
 ];
-export const design = async (id) => { const x = READY.find((r) => r.id === id), from = x.from ? fromLibrary(await read(x.from), x.from) : check({ v: 2 }); return check(edit(from, { ...x.d, solid: x.solid })); };
+export const design = async (id) => { const x = READY.find((r) => r.id === id), from = x.from ? fromLibrary(await read(x.from), x.from) : check({ v: 2 }); const d = check(edit(from, { ...x.d, solid: x.solid })); return x.nature ? check(edit(d, natureOf(d, x.nature))) : d; };

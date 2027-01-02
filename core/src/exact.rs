@@ -739,7 +739,7 @@ pub(crate) fn thick(e: &Exact, one: Option<f64>) -> Result<Solid, String> {
         }
     }
 
-    ends(&mut s, e, [out, depth], [top.clone(), top], [low.clone(), low]);
+    ends(&mut s, e, [out, depth], [top.clone(), top], [low.clone(), low], [vec![], vec![]]);
     match s.open_edges() {
         0 => Ok(s),
         n => Err(format!("{n} edges of this shape don't close")),
@@ -747,18 +747,21 @@ pub(crate) fn thick(e: &Exact, one: Option<f64>) -> Result<Solid, String> {
 }
 
 /// The ends of a wall: a flat ring above, and below the same or a foot with a floor. The parts of its edges on the outside and
-/// on the inside come in any order
-pub(crate) fn ends(s: &mut Solid, e: &Exact, [out, depth]: [f64; 2], mut top: [Vec<Bend2>; 2], mut low: [Vec<Bend2>; 2]) {
+/// on the inside come in any order. `holes` are the edges of openings in the ring below and in the one above
+pub(crate) fn ends(s: &mut Solid, e: &Exact, [out, depth]: [f64; 2], mut top: [Vec<Bend2>; 2], mut low: [Vec<Bend2>; 2], holes: [Vec<Vec<Use>>; 2]) {
+    let [below, above] = holes;
     let order = |l: &mut Vec<Bend2>, up: bool| l.sort_by(|a, b| {
         let at = |b: &Bend2| (b[1][0]).rem_euclid(TAU);
         if up { at(a).total_cmp(&at(b)) } else { at(b).total_cmp(&at(a)) }
     });
     top.iter_mut().for_each(|l| order(l, false)); // at the top, the sides of the cells run backwards around the object
     low.iter_mut().for_each(|l| order(l, true));
-    let rings = vec![s.ring(&top[0], out, true), s.ring(&top[1], depth, false)];
+    let mut rings = vec![s.ring(&top[0], out, true), s.ring(&top[1], depth, false)];
+    rings.extend(above);
     s.face(Surface::High(Lift::level(e.h)), rings);
     if e.open {
-        let rings = vec![s.ring(&low[0], out, true), s.ring(&low[1], depth, false)];
+        let mut rings = vec![s.ring(&low[0], out, true), s.ring(&low[1], depth, false)];
+        rings.extend(below);
         s.face(Surface::High(Lift::level(0.0)), rings);
     } else {
         let base = s.roll.base;
