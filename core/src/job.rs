@@ -15,6 +15,7 @@
 //! the depth behind the first net or 0, what to make of it (0 as it fits, 1 one net, 2 two nets, 3 foam), then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
 //! Then what it looks like from above, see `outline.rs`: kind, how many, strength, twist. Only a round object can be a STEP file.
+//! Last the rooms inside: how many across or 0, how many deep, the width and the depth of each, how thick the walls between them are, and how high.
 //!
 //! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
 //! surface do nothing.
@@ -32,7 +33,7 @@
 use crate::exact::{self, Exact};
 use crate::{flat, foam::{self, Kind}};
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
-use crate::outline::{Outline, Shape};
+use crate::outline::{Outline, Rooms, Shape};
 use crate::roll::{self, Cells};
 use crate::Mesh;
 
@@ -110,7 +111,13 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     } else {
         Cells::Free { n: i.num()?.clamp(3.0, 2000.0) as usize, even: i.num()?.clamp(0.0, 20.0) as usize, small: i.num()?.clamp(-1.0, 1.0), seed: i.num()? as u32 }
     };
-    let above = Shape { kind: i.num()? as u32, n: i.num()?.round().clamp(2.0, 60.0), strength: i.num()?.clamp(0.0, 1.0), twist: i.num()?.clamp(-20.0, 20.0) };
+    let (kind2, n) = (i.num()? as u32, i.num()?);
+    let n = if kind2 == 5 { n.clamp(0.02, 50.0) } else { n.round().clamp(2.0, 60.0) };
+    let above = Shape { kind: kind2, n, strength: i.num()?.clamp(0.0, if kind2 == 5 { n.min(1.0) } else { 1.0 }), twist: i.num()?.clamp(-20.0, 20.0) };
+    let across = i.num()?.clamp(0.0, 50.0) as usize;
+    let rooms = if across > 0 {
+        Some(Rooms { n: [across, i.num()?.clamp(1.0, 50.0) as usize], size: [i.num()?.clamp(1.0, 3000.0), i.num()?.clamp(1.0, 3000.0)], thick: i.num()?.clamp(0.4, 50.0), into: wall * 0.6, from: wall.max(1.2) * 0.5, to: i.num()?.clamp(wall.max(1.2), tall) })
+    } else { None };
     if kind == 3 {
         let (n, even, seed) = match &cells {
             Cells::Free { n, even, seed, .. } => (*n, *even, *seed),
@@ -125,7 +132,11 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
         return Err("Only a round object has formulas for STEP so far. Save 3MF or STL, or choose Round under From above".into());
     }
     let rad = |z: f64| w / 2.0 * roll::profile(kind, z / tall, form);
-    let bent = |m: Mesh| match &line { Some(l) => l.bend(&m, error, tall, &rad), None => m };
+    let bent = |m: Mesh| {
+        let mut m = match &line { Some(l) => l.bend(&m, error, tall, &rad), None => m };
+        if let Some(r) = rooms.as_ref().filter(|r| r.n != [1, 1]) { r.add(&mut m) }
+        m
+    };
     // how deep a wall can be that isn't round: its depth is measured at a right angle to the side
     let cap = line.as_ref().map_or(f64::MAX, |l| (0..200).map(|k| {
         let (a, b) = (rad(tall * k as f64 / 200.0), rad(tall * (k + 1) as f64 / 200.0));

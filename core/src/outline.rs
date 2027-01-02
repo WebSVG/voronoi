@@ -7,7 +7,8 @@ use crate::height::{cross, unit};
 use crate::Mesh;
 use std::{collections::HashMap, f64::consts::TAU};
 
-/// kind: 0 round, 1 oval, 2 corners, 3 waves, 4 petals. strength: 0 to 1. twist: in radians, from the foot to the top
+/// kind: 0 round, 1 oval, 2 corners, 3 waves, 4 petals. strength: 0 to 1. twist: in radians, from the foot to the top.
+/// 5 is a box with round corners: n its depth and strength the radius of its corners, both as parts of half its width
 #[derive(Clone, Copy)]
 pub struct Shape {
     pub kind: u32,
@@ -17,7 +18,7 @@ pub struct Shape {
 }
 impl Shape {
     pub fn is_round(&self) -> bool {
-        self.kind == 0 || self.strength <= 0.0
+        self.kind == 0 || (self.kind != 5 && self.strength <= 0.0)
     }
     /// how far the outline is from the middle, in the direction a from the front
     fn far(&self, a: f64) -> f64 {
@@ -30,6 +31,17 @@ impl Shape {
             }
             3 => 1.0 + s * (1.2 / n).min(0.25) * (n * a).cos(),
             4 => 1.0 + s * (2.0 / n).min(0.4) * ((n * a / 2.0).cos().powi(2) + 0.006).sqrt(),
+            5 => {
+                // straight to a side, or to the round part of a corner
+                let (x, y) = (a.sin().abs(), a.cos().abs());
+                let t = (1.0 / x.max(1e-12)).min(n / y.max(1e-12));
+                let (cx, cy) = (1.0 - s, n - s);
+                if t * x <= cx || t * y <= cy {
+                    return t;
+                }
+                let along = cx * x + cy * y;
+                along + (along * along - cx * cx - cy * cy + s * s).max(0.0).sqrt()
+            }
             _ => 1.0,
         }
     }
@@ -199,5 +211,57 @@ impl Outline {
         }
         out.idx = tri.concat();
         out
+    }
+}
+
+/// Walls between the rooms of a box, as one solid of its own that reaches into the outer wall
+pub struct Rooms {
+    /// how many across and deep
+    pub n: [usize; 2],
+    /// the inside of one room
+    pub size: [f64; 2],
+    pub thick: f64,
+    /// how far the walls reach into the outer one
+    pub into: f64,
+    pub from: f64,
+    pub to: f64,
+}
+impl Rooms {
+    pub fn add(&self, m: &mut Mesh) {
+        // the lines between rooms and walls, in both directions. Every second strip between them is a wall
+        let lines = |k: usize| {
+            let (n, s) = (self.n[k], self.size[k]);
+            let half = (n as f64 * s + (n - 1) as f64 * self.thick) / 2.0;
+            let mut l = vec![-half - self.into];
+            for i in 1..n {
+                let x = -half + i as f64 * s + (i - 1) as f64 * self.thick;
+                l.extend([x, x + self.thick]);
+            }
+            l.push(half + self.into);
+            l
+        };
+        let (x, y) = (lines(0), lines(1));
+        let (nx, ny) = (x.len() - 1, y.len() - 1);
+        let wall = |i: isize, j: isize| i >= 0 && j >= 0 && (i as usize) < nx && (j as usize) < ny && (i % 2 == 1 || j % 2 == 1);
+        let mut face = |p: [[f64; 3]; 4], n: [f64; 3]| {
+            let a = m.points(crate::height::FRAME, p.into_iter().map(|q| (q, n)));
+            m.idx.extend([a, a + 1, a + 2, a, a + 2, a + 3]);
+        };
+        let (lo, hi) = (self.from, self.to);
+        for i in 0..nx {
+            for j in 0..ny {
+                let (a, b) = (i as isize, j as isize);
+                if !wall(a, b) {
+                    continue;
+                }
+                let (x0, x1, y0, y1) = (x[i], x[i + 1], y[j], y[j + 1]);
+                face([[x0, y0, hi], [x1, y0, hi], [x1, y1, hi], [x0, y1, hi]], [0.0, 0.0, 1.0]);
+                face([[x0, y1, lo], [x1, y1, lo], [x1, y0, lo], [x0, y0, lo]], [0.0, 0.0, -1.0]);
+                if !wall(a - 1, b) { face([[x0, y1, lo], [x0, y0, lo], [x0, y0, hi], [x0, y1, hi]], [-1.0, 0.0, 0.0]) }
+                if !wall(a + 1, b) { face([[x1, y0, lo], [x1, y1, lo], [x1, y1, hi], [x1, y0, hi]], [1.0, 0.0, 0.0]) }
+                if !wall(a, b - 1) { face([[x0, y0, lo], [x1, y0, lo], [x1, y0, hi], [x0, y0, hi]], [0.0, -1.0, 0.0]) }
+                if !wall(a, b + 1) { face([[x1, y1, lo], [x0, y1, lo], [x0, y1, hi], [x1, y1, hi]], [0.0, 1.0, 0.0]) }
+            }
+        }
     }
 }

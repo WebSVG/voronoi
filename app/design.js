@@ -27,12 +27,14 @@ export const AMOUNT = { raised: 8, skyline: 4, pebbles: 8, facets: 8, hollows: 6
 export const solidOf = (d) => d.solid || FLAT;
 /** the sizes of an object in this design */
 export const sizesOf = (s, id = s.object) => ({ ...dimsOf(id), ...s.dims[id] });
+/** the same with the wall, which counts for the size of a box */
+export const allOf = (s) => ({ ...sizesOf(s), wall: s.wall });
 const solidCheck = (raw) => {
   if (!raw || typeof raw !== 'object') return null; const s = { ...FLAT, amounts: {}, dims: {} };
   for (const k in LIM3) if (k !== 'amount') { const v = num(raw[k], LIM3[k]); if (v !== undefined) s[k] = k === 'seed' ? Math.round(v) : v; }
   for (const k in ONE3) if (ONE3[k].includes(raw[k])) s[k] = raw[k];
   for (const k of ONE3.look) { const v = num(raw.amounts?.[k], LIM3.amount); if (v !== undefined) s.amounts[k] = v; }
-  for (const id in OBJECTS) for (const [k, , a, b] of OBJECTS[id].dims) { const v = num(raw.dims?.[id]?.[k], [a, b]); if (v !== undefined) (s.dims[id] ||= {})[k] = v; }
+  for (const id in OBJECTS) for (const [k, , a, b, , , step] of OBJECTS[id].dims) { const v = num(raw.dims?.[id]?.[k], [a, b]); if (v !== undefined) (s.dims[id] ||= {})[k] = step === 1 ? Math.round(v) : v; }
   s.made = recipeIn(raw.made, s.object);
   for (const k of ['across', 'stand']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
   if (colours(raw.ramp)) s.ramp = raw.ramp.map((c) => c.toLowerCase());
@@ -55,9 +57,9 @@ export const place = (d, keep = []) => {
 // Wrapping a flat drawing around a vase or a lamp shade is the only step that loses something. From then on the centres belong to the object, and both pages use the same ones: 2D shows the object laid flat, as a drawing with a size of its own, and 3D rolls it up.
 // Nothing is changed by going back and forth. The flat drawing from before waits in `flat` and comes back with the flat piece.
 // The sheet is as wide as the widest place of the object is around. It keeps the angles of the cells, so it is higher than the object where that gets narrow.
-const sheetOf = (s) => { const body = bodyOf(s.object, sizesOf(s)), w = Math.PI * body[0]; return { w, h: w * stripOf(s.object, body, s.wall) }; };
-const rollFor = (s) => rollOf(s.object, bodyOf(s.object, sizesOf(s)), s.wall);
-const surface = (s) => areaOf(s.object, bodyOf(s.object, sizesOf(s)), s.wall) / 100, LEAST = 3; // fewer cells cannot go around
+const sheetOf = (s) => { const body = bodyOf(s.object, allOf(s)), w = Math.PI * body[0]; return { w, h: w * stripOf(s.object, body, s.wall) }; };
+const rollFor = (s) => rollOf(s.object, bodyOf(s.object, allOf(s)), s.wall);
+const surface = (s) => areaOf(s.object, bodyOf(s.object, allOf(s)), s.wall) / 100, LEAST = 3; // fewer cells cannot go around
 const counted = (n) => solidOf(n).dense ? { ...n, solid: { ...n.solid, dense: n.count / surface(n.solid) } } : n;
 /** the cells keep their size (on) or their number when the object gets another size */
 export const keepSize = (d, on) => counted({ ...d, solid: { ...d.solid, dense: on ? 1 : null } });
@@ -85,7 +87,7 @@ const unwrap = (d, solid) => { const f = d.flat, n = { ...d, ...Object.fromEntri
 // another width or height of the sheet is another size of the object
 const resized = (d, { w = d.w, h = d.h }) => {
   const s = solidOf(d), id = s.object, lim = Object.fromEntries(OBJECTS[id].dims.map(([k, , a, b]) => [k, [a, b]])), to = (k, v) => Math.round(Math.min(lim[k][1], Math.max(lim[k][0], v)) * 100) / 100, old = sizesOf(s), k = w / d.w, m = { ...old };
-  if (Math.abs(k - 1) > 1e-6) { if (id === 'vase') { m.w = to('w', w / Math.PI * wideOf(id, old) / bodyOf(id, old)[0]); m.neck = Math.min(m.neck, m.w); } else for (const x of ['top', 'low', 'belly']) m[x] = to(x, old[x] * k); }
+  if (Math.abs(k - 1) > 1e-6) { if (id === 'vase') { m.w = to('w', w / Math.PI * wideOf(id, old) / bodyOf(id, old)[0]); m.neck = Math.min(m.neck, m.w); } else for (const x of OBJECTS[id].rooms ? ['rx', 'ry'] : ['top', 'low', 'belly']) m[x] = to(x, old[x] * k); }
   const high = (v) => sheetOf({ ...s, dims: { ...s.dims, [id]: { ...m, h: v } } }).h; if (Math.abs(high(m.h) - h) > 1e-6) { let [a, b] = lim.h; for (let i = 0; i < 24; i++) { const c = (a + b) / 2; if (high(c) < h) a = c; else b = c; } m.h = to('h', a); }
   return { ...s, dims: { ...s.dims, [id]: m } };
 };

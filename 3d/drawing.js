@@ -18,6 +18,7 @@ export const measures = (o, m) => {
   if (o === 'ball') return { w: { a: [-w / 2, h / 2], b: [w / 2, h / 2], level: h / 2, hold: [[w / 2, h / 2], (x) => ({ w: 2 * x })] }, skin: { lens: [w / 2 * Math.sin(2.1), h / 2 - w / 2 * Math.cos(2.1)] } };
   const tall = { a: [-w / 2, 0], b: [-w / 2, h], off: [-1, 0], from: [[-l(0), 0], [-l(h), h]], hold: [[0, h], (x, z) => ({ h: z })] }, thin = { lens: [r(h * 0.72), h * 0.72] }, wide = (x, z, k, off) => ({ a: [-x, z], b: [x, z], off, level: z, hold: [[x, z], (q) => ({ [k]: 2 * q })] });
   if (OBJECTS[o].kind === 1) { const z = h * m.at / 100, neck = h * (bodyOf(o, m)[2][4] || 1), w = m.w; return { h: tall, w: { ...wide(w / 2, z, 'w'), hold: [[w / 2, z], (x, y) => ({ w: 2 * x, at: y / h * 100 })] }, at: { a: [w / 2, 0], b: [w / 2, z], off: [1, 0], from: [[r(0), 0], [w / 2, z]] }, neck: wide(m.neck / 2, neck, 'neck', [0, neck < h ? 0 : 1]), wall: thin, twin: thin }; }
+  if (m.nx) { const a = m.nx * m.rx / 2 + (m.nx - 1) * m.thin / 2, z = h * 0.55; return { h: tall, rx: { a: [-a, z], b: [-a + m.rx, z] }, wall: thin, twin: thin }; }
   const mid = m.curve || m.rings || m.above ? r(h / 2) - m.belly : (m.top + m.low) / 4; return { h: tall, top: wide(m.top / 2, h, 'top', [0, 1]), low: wide(m.low / 2, 0, 'low', [0, -1]), belly: { a: [mid, h / 2], b: [mid + m.belly, h / 2], hold: [[mid + m.belly, h / 2], (x) => ({ belly: x - mid })] }, wall: thin, twin: thin };
 };
 

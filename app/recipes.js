@@ -2,8 +2,8 @@
 // id: 'group/name', see GROUPS in objects.js. It is kept in designs, so it never changes. t: its name. dims: sizes that differ from those of the object.
 // few: the sliders to show first, otherwise those of the group. cells: how many suit it, otherwise as many as the group. start, note: like in the group, only for this one
 import { GROUPS } from './objects.js';
-export const FEW = {vase: ['h', 'w', 'neck', 'flare'], lamp: ['h', 'top', 'low', 'belly'], hang: ['h', 'low', 'top', 'curve'], candle: ['h', 'low', 'top', 'belly'], pot: ['h', 'top', 'low', 'belly'], bowl: ['h', 'top', 'low', 'curve'], cup: ['h', 'top', 'low'], roller: ['h', 'low', 'top', 'rings']};
-export const CELLS = {vase: 60, lamp: 70, hang: 80, candle: 70, pot: 70, bowl: 80, cup: 90, roller: 110};
+export const FEW = {vase: ['h', 'w', 'neck', 'flare'], lamp: ['h', 'top', 'low', 'belly'], hang: ['h', 'low', 'top', 'curve'], candle: ['h', 'low', 'top', 'belly'], pot: ['h', 'top', 'low', 'belly'], bowl: ['h', 'top', 'low', 'curve'], cup: ['h', 'top', 'low'], roller: ['h', 'low', 'top', 'rings'], crate: ['nx', 'ny', 'h'], pens: ['nx', 'ny', 'rx', 'h'], beauty: ['nx', 'ny', 'rx', 'ry', 'h'], parts: ['nx', 'ny', 'rx', 'ry', 'h']};
+export const CELLS = {vase: 60, lamp: 70, hang: 80, candle: 70, pot: 70, bowl: 80, cup: 90, roller: 110, crate: 130, pens: 110, beauty: 120, parts: 140};
 export const RECIPES = [
   { id: 'vase/classic', t: 'Classic', dims: {} },
   { id: 'vase/bottle', t: 'Bottle', dims: { h: 180, w: 76, at: 30, neck: 24, foot: 85, flare: 30 } },
@@ -55,7 +55,24 @@ export const RECIPES = [
   { id: 'roller/roller', t: 'Roller', dims: { h: 110, top: 58, low: 58 } },
   { id: 'roller/barrel', t: 'Barrel', dims: { h: 110, top: 46, low: 46, belly: 8 } },
   { id: 'roller/waist', t: 'Waist', dims: { h: 110, top: 66, low: 66, belly: -9 } },
-  { id: 'roller/rings', t: 'Rings', dims: { h: 110, top: 54, low: 54, rings: 5, out: 5 } }
+  { id: 'roller/rings', t: 'Rings', dims: { h: 110, top: 54, low: 54, rings: 5, out: 5 } },
+  { id: 'crate/aa-12', t: 'AA, 4 × 3', dims: { nx: 4, ny: 3, rx: 15.2, ry: 15.2, h: 40, in: 95, edge: 5 } },
+  { id: 'crate/aa-24', t: 'AA, 6 × 4', dims: { nx: 6, ny: 4, rx: 15.2, ry: 15.2, h: 40, in: 95, edge: 5 } },
+  { id: 'crate/aaa-12', t: 'AAA, 4 × 3', dims: { nx: 4, ny: 3, rx: 11.2, ry: 11.2, h: 36, in: 95, edge: 5 } },
+  { id: 'crate/aaa-24', t: 'AAA, 6 × 4', dims: { nx: 6, ny: 4, rx: 11.2, ry: 11.2, h: 36, in: 95, edge: 5 } },
+  { id: 'crate/c-6', t: 'C, 3 × 2', dims: { nx: 3, ny: 2, rx: 26.9, ry: 26.9, h: 40, in: 95, edge: 5 } },
+  { id: 'crate/d-6', t: 'D, 3 × 2', dims: { nx: 3, ny: 2, rx: 34.9, ry: 34.9, h: 49, in: 95, edge: 5 } },
+  { id: 'crate/18650-8', t: '18650, 4 × 2', dims: { nx: 4, ny: 2, rx: 18.8, ry: 18.8, h: 52, in: 95, edge: 5 } },
+  { id: 'pens/three', t: 'Three rooms', dims: { nx: 3, ny: 1, rx: 32, ry: 50, h: 95, in: 90 } },
+  { id: 'pens/six', t: 'Six rooms', dims: { nx: 3, ny: 2, rx: 32, ry: 32, h: 95, in: 90 } },
+  { id: 'pens/two', t: 'Two large', dims: { nx: 2, ny: 1, rx: 50, ry: 60, h: 100, in: 90, edge: 14 } },
+  { id: 'beauty/lipsticks', t: 'Lipsticks', dims: { nx: 6, ny: 2, rx: 23, ry: 23, h: 45, in: 90 } },
+  { id: 'beauty/brushes', t: 'Brushes', dims: { nx: 4, ny: 1, rx: 36, ry: 45, h: 110, in: 80, edge: 12 } },
+  { id: 'beauty/bottles', t: 'Bottles', dims: { nx: 3, ny: 2, rx: 45, ry: 45, h: 60, in: 60, edge: 12 } },
+  { id: 'parts/grid', t: 'Small parts', dims: { nx: 5, ny: 3, rx: 30, ry: 30, h: 30, in: 90 } },
+  { id: 'parts/cables', t: 'Cables', dims: { nx: 4, ny: 2, rx: 45, ry: 60, h: 55, in: 80, edge: 10 } },
+  { id: 'parts/cards', t: 'Cards and sticks', dims: { nx: 8, ny: 2, rx: 14, ry: 28, h: 30, in: 80 } },
+  { id: 'parts/tray', t: 'Tray', dims: { nx: 3, ny: 1, rx: 60, ry: 100, h: 25, in: 80, edge: 10 } }
 ];
 export const inGroup = (g) => RECIPES.filter((r) => r.id.startsWith(g + '/'));
 /** the relief settings and sizes of a recipe, as a part of design.solid */

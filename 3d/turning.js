@@ -10,7 +10,7 @@ const lift = (cells, ratio) => (t, W, H) => {
 };
 // the sheet keeps its length while it bends, so nothing seems to stretch
 const wrap = (cells, ratio, group) => {
-  const id = GROUPS[group].of, [w, h, form] = bodyOf(id, { ...dimsOf(id), ...inGroup(group)[0]?.dims }), kind = OBJECTS[id].kind, R = (v) => w / 2 * radius(kind, v, form), mean = [0.1, 0.3, 0.5, 0.7, 0.9].reduce((a, v) => a + R(v) / 5, 0);
+  const id = GROUPS[group].of, [w, h, form] = bodyOf(id, { ...dimsOf(id), ...inGroup(group)[0]?.dims, wall: 2 }), kind = OBJECTS[id].kind, R = (v) => w / 2 * radius(kind, v, form), mean = [0.1, 0.3, 0.5, 0.7, 0.9].reduce((a, v) => a + R(v) / 5, 0);
   return (t, W, H) => {
     const q = Math.max(t, 0.001), tall = mix(2 * Math.PI * mean * ratio, h, soft(t)), turn = Math.PI * q, wide = 2 * mean / q * (turn > Math.PI / 2 ? 1 : Math.sin(turn)), s = Math.min(W * 0.9 / Math.max(wide, t * w), H * 0.84 / (tall + 0.25 * w * t)), out = [];
     const at = ([u, v]) => { const r = mix(mean, R(v), t), bend = r / q, a = (u - 0.5) * 2 * turn, deep = bend * (1 - Math.cos(a)) - r; return [W / 2 + bend * Math.sin(a) * s, H / 2 - ((v - 0.5) * tall + deep * 0.28 * t) * s]; };

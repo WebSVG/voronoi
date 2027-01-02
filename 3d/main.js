@@ -245,4 +245,5 @@ const flatSquare = (id) => { const p = patternOf(id), n = valid({ v: 2, w: 40, h
 
 sync(); arrange(); drawTheme(); view?.size(); make({}, d); addEventListener('pagehide', () => { keep(); keepSteps(past, future); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); }); window.viewer = view; window.studio = Object.defineProperty(studio, 'now', { get: () => d });
 teaser($, flatSquare, ['netvase', 'sound', 'lotus', 'cat'].map((id) => `<img src="${pic(id)}" alt="">`)); // the last three were chosen by the owner
+window.recipePicture = async (id) => { const { RECIPES, solidFor, cellsOf } = await import('../app/recipes.js'), r = RECIPES.find((x) => x.id === id); return (await shoot(edit(valid({}), { count: cellsOf(r), solid: { ...FLAT, ...solidFor(r) } }), null, 'start', 'shape')).match(/src="([^"]+)/)[1]; }; // a thumbnail of a recipe, for the script that takes them
 window.readyPicture = async (id, patch = {}, solid = {}, from) => { const n = await readyDesign(id); return (await shoot(n, { ...patch, solid: { ...n.solid, ...solid } }, from || ready(id).look, 'shape')).match(/src="([^"]+)/)[1]; }; // for the scripts that take pictures
