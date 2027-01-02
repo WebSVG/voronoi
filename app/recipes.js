@@ -1,9 +1,9 @@
 // What people choose, as data: each line is one object. It takes no code to add one, and core/tests/recipes.test.mjs checks all of them.
 // id: 'group/name', see GROUPS in objects.js. It is kept in designs, so it never changes. t: its name. dims: sizes that differ from those of the object.
 // few: the sliders to show first, otherwise those of the group. cells: how many suit it, otherwise as many as the group. start, note: like in the group, only for this one
-import { GROUPS } from './objects.js';
-export const FEW = {vase: ['h', 'w', 'neck', 'flare'], lamp: ['h', 'top', 'low', 'belly'], hang: ['h', 'low', 'top', 'curve'], candle: ['h', 'low', 'top', 'belly'], pot: ['h', 'top', 'low', 'belly'], bowl: ['h', 'top', 'low', 'curve'], cup: ['h', 'top', 'low'], roller: ['h', 'low', 'top', 'rings'], crate: ['nx', 'ny', 'h'], pens: ['nx', 'ny', 'rx', 'h'], beauty: ['nx', 'ny', 'rx', 'ry', 'h'], parts: ['nx', 'ny', 'rx', 'ry', 'h']};
-export const CELLS = {vase: 60, lamp: 70, hang: 80, candle: 70, pot: 70, bowl: 80, cup: 90, roller: 110, crate: 130, pens: 110, beauty: 120, parts: 140};
+import { GROUPS } from './objects.js'; import { IDS, ANIMALS } from './animals.js';
+export const FEW = {vase: ['h', 'w', 'neck', 'flare'], lamp: ['h', 'top', 'low', 'belly'], hang: ['h', 'low', 'top', 'curve'], candle: ['h', 'low', 'top', 'belly'], pot: ['h', 'top', 'low', 'belly'], bowl: ['h', 'top', 'low', 'curve'], cup: ['h', 'top', 'low'], roller: ['h', 'low', 'top', 'rings'], crate: ['nx', 'ny', 'h'], pens: ['nx', 'ny', 'rx', 'h'], beauty: ['nx', 'ny', 'rx', 'ry', 'h'], parts: ['nx', 'ny', 'rx', 'ry', 'h'], animal: ['open', 'size', 'head', 'round']};
+export const CELLS = {vase: 60, lamp: 70, hang: 80, candle: 70, pot: 70, bowl: 80, cup: 90, roller: 110, crate: 130, pens: 110, beauty: 120, parts: 140, animal: 120};
 export const RECIPES = [
   { id: 'vase/classic', t: 'Classic', dims: {} },
   { id: 'vase/bottle', t: 'Bottle', dims: { h: 180, w: 76, at: 30, neck: 24, foot: 85, flare: 30 } },
@@ -72,7 +72,8 @@ export const RECIPES = [
   { id: 'parts/grid', t: 'Small parts', dims: { nx: 5, ny: 3, rx: 30, ry: 30, h: 30, in: 90 } },
   { id: 'parts/cables', t: 'Cables', dims: { nx: 4, ny: 2, rx: 45, ry: 60, h: 55, in: 80, edge: 10 } },
   { id: 'parts/cards', t: 'Cards and sticks', dims: { nx: 8, ny: 2, rx: 14, ry: 28, h: 30, in: 80 } },
-  { id: 'parts/tray', t: 'Tray', dims: { nx: 3, ny: 1, rx: 60, ry: 100, h: 25, in: 80, edge: 10 } }
+  { id: 'parts/tray', t: 'Tray', dims: { nx: 3, ny: 1, rx: 60, ry: 100, h: 25, in: 80, edge: 10 } },
+  ...IDS.map((id, i) => ({ id: 'animal/' + id, t: ANIMALS[id].t, dims: { animal: i }, cells: ANIMALS[id].cells })) // see animals.js
 ];
 export const inGroup = (g) => RECIPES.filter((r) => r.id.startsWith(g + '/'));
 /** the relief settings and sizes of a recipe, as a part of design.solid */

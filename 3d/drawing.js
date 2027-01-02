@@ -15,6 +15,7 @@ export const outline = (o, m) => {
 /** what is measured. a, b: the ends of its line. off: the line stands beside the object, on this side. from: where its thin lines start. level: a width at this height. hold: the dot, and what a place of it means. lens: a thin one, shown in the magnifier */
 export const measures = (o, m) => {
   const { w: round, h, r, left } = outline(o, m), w = o === 'ball' ? round : 2 * Math.max(m.w / 2 || 0, r(0), r(h)), l = left?.r || r;
+  if (o === 'animal') return {};
   if (o === 'ball') return { w: { a: [-w / 2, h / 2], b: [w / 2, h / 2], level: h / 2, hold: [[w / 2, h / 2], (x) => ({ w: 2 * x })] }, skin: { lens: [w / 2 * Math.sin(2.1), h / 2 - w / 2 * Math.cos(2.1)] } };
   const tall = { a: [-w / 2, 0], b: [-w / 2, h], off: [-1, 0], from: [[-l(0), 0], [-l(h), h]], hold: [[0, h], (x, z) => ({ h: z })] }, thin = { lens: [r(h * 0.72), h * 0.72] }, wide = (x, z, k, off) => ({ a: [-x, z], b: [x, z], off, level: z, hold: [[x, z], (q) => ({ [k]: 2 * q })] });
   if (OBJECTS[o].kind === 1) { const z = h * m.at / 100, neck = h * (bodyOf(o, m)[2][4] || 1), w = m.w; return { h: tall, w: { ...wide(w / 2, z, 'w'), hold: [[w / 2, z], (x, y) => ({ w: 2 * x, at: y / h * 100 })] }, at: { a: [w / 2, 0], b: [w / 2, z], off: [1, 0], from: [[r(0), 0], [w / 2, z]] }, neck: wide(m.neck / 2, neck, 'neck', [0, neck < h ? 0 : 1]), wall: thin, twin: thin }; }

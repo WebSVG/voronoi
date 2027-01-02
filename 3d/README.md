@@ -16,6 +16,8 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 | `ready.js`, `ready/` | The 27 ready designs in 3D and their pictures, with licence CC0 |
 | `../app/objects.js` | The objects: their sizes and limits, and the groups people choose from, CC0 |
 | `../app/recipes.js` | Starting forms of each group, one line of data each, CC0 |
+| `../app/animals.js` | Animals as lists of round parts, and how one turns into another, CC0 |
+| `../core/src/body.rs` | Makes a closed solid with openings of any list of round parts. It knows no animals |
 | `../core/src/outline.rs` | Objects that are not round from above, and the rooms of a box |
 | `three/` | three.js 0.187.0, unchanged, with its licence. Taken from npm |
 | `core.wasm` | The core, built by `node core/build.mjs`. Commit it together with a change in `../core` |
@@ -35,6 +37,16 @@ Shows the design of the 2D editor as a solid. Plain JavaScript modules for the p
 `solid.object` is `flat`, or the object the cells are rolled around. `../core/src/roll.rs` does this without a grid: the cells live on a strip whose ends meet, and triangles are halved until they are close enough to the true surface. The largest error in mm is part of the job. `../core/src/exact.rs` makes the double net, and the faces and edges of every surface for a STEP file, which `step.rs` writes. `foam.rs` fills a ball or the wall of an object with cells. `flat.rs` does the same for a flat piece, with real arcs. The screen shows the quick triangles of `height.rs` and `roll.rs`, and the files for saving come from the formulas. Both start from the same cells. A new turned object needs an entry in `../app/objects.js`, a form in `profile` of `roll.rs`, and an icon in `main.js`.
 
 Only the centres of the cells are kept, in `pts` of the design, and 2D and 3D use the same ones. 2D shows the object laid flat, `../engine/around.js`. `wrap` in `../app/design.js` is the only step that loses something, and the flat drawing from before waits in `flat`. What each setting does to the cells is a table in voronoi-context, `specification/spec.md`.
+
+## Animals
+
+`OBJECTS.animal` is free like foam: it has cells of its own, no 2D view and no STEP file. Its sizes are numbers, so the animal is its place in `IDS` of `../app/animals.js`, and new ones only come at the end.
+
+- **An animal is a function of the style** that gives named round parts: lines of balls and egg shapes, at y ≥ 0, since both sides are the same. The line `body` goes from the back to the front, and `head` is always an egg. Parts with the same name turn into each other, and any other part shrinks into the head or the body.
+- **`last` says when the openings of a part come,** from 0 to 1, and more than 1 for never. 0 is from the back downwards. `aims` are cells with a place of their own, such as the plates of the turtle.
+- **The solid is closed by how it is made:** the skin, the same surface one wall deeper, and for each opening a side between both edges. A cell whose edges don't fit gets smaller, and stays closed at last. A thin part such as an ear gets a hole right through it.
+- The disk for a tag is part of the formula, so it is one piece with the animal. No opening comes near it.
+- `../core/tests/animals.test.mjs` tries every animal at both ends of every slider, with and without a disk, and halfway to every other one. A new animal needs only its function and its line in `COLLECTIONS`.
 
 ## The menu
 

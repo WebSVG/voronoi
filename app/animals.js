@@ -47,37 +47,52 @@ const duck = (s) => { const r = s.round, H = 15.5 * s.head, h = [19, 0, 36 + 11 
   eye: [h, norm([.72, .62, .3]), 2.4, 7, 3], face: [h, H * 1.12], foot: 0, aims: wing([-10, 0, 27], 1) }; };
 const turtle = (s) => { const r = s.round, H = 10.5 * s.head, h = [39, 0, 19 + H * .25], c = [0, 0, 6]; return {
   parts: [line('body', curve([[-20, 0, 12, 8], [20, 0, 12, 8]]), 1), egg('shell', [0, 0, 13], [33, 28, 21 * r], 1), egg('rim', [0, 0, 13], [37.5, 32.5, 3.6], 4), egg('belly', [0, 0, 6], [31, 26, 7], 3), line('neck', [[24, 0, 13, 8], [34, 0, 17, 7]], 5, { last: .7 }), egg('head', h, [H * 1.12, H * .92, H * .9], 6, { at: 'head' }),
-    ...[['front', 22, 24, 33, 42, 1], ['back', -22, 22, -32, 34, .8]].map(([name, x, y, X, Y, q]) => line(name, [[x, y, 7, 6.5 * q], [X, Y, 3.4, 4.6 * q]], 5, CALM)), line('tail', curve([[-32, 0, 9, 4], [-43, 0, 4, 1.5]]), 4, CALM)],
+    ...[['front', 19, 15, 33, 42, 1], ['back', -19, 14, -32, 34, .8]].map(([name, x, y, X, Y, q]) => line(name, [[x, y, 7, 6.5 * q], [X, Y, 3.4, 4.6 * q]], 5, CALM)), line('tail', curve([[-32, 0, 9, 4], [-43, 0, 4, 1.5]]), 4, CALM)],
   eye: [h, norm([.7, .64, .3]), 2.4, 7, 3], face: [h, H * 1.12], foot: 0, calm: [[0, 0, 17], 30, 1.5, 0], // plates of the shell: five along the back, four on each side and two rings that meet at the edge
   aims: [...[-2, -1, 0, 1, 2].map((i) => [c, [i * .62, 0, 1 - abs(i) * .1]]), ...[-1.5, -.5, .5, 1.5].map((i) => [c, [i * .62, .78, .62]]), ...Array.from({ length: 22 }, (_, i) => { const w = PI * ((i >> 1) + .5) / 11; return [[0, 0, 13], [cos(w) * 1.05, sin(w), i & 1 ? .2 : -.24]]; })] }; };
+
+const whale = (s) => { const r = s.round, H = 21 * r, z = 17; return { // it lies on its belly
+  parts: [line('body', curve([[-46, 0, z + 21, 4], [-38, 0, z + 10, 6.5 * r], [-20, 0, z + 1, 14 * r], [4, 0, z, 21.5 * r], [20, 0, z, H]]), 1), egg('head', [20, 0, z], [H * s.head, H * s.head * .99, H * s.head * .98], 6, { at: 'head' }), egg('fluke', [-50, 9, z + 27], [7.5, 13, 2.8], 5, { ...CALM, u: [.8, -.35, -.5], v: [-.35, .85, .1] }), egg('wing', [10, 23 * r, 9], [7, 13, 2.6], 5, { ...CALM, u: [.85, .5, .1], v: [-.45, .8, -.3] })],
+  eye: [[20, 0, z], norm([.62, .8, .02]), 2.4, 7, 3], face: [[34, 0, z], 15], foot: 9, // rows of long cells along the throat, like its folds
+  aims: Array.from({ length: 20 }, (_, k) => { const i = k / 4 | 0, j = k % 4; return [[26 - i * 11, 0, z], [(i ? 0 : .35) + (j & 1 ? .12 : 0), cos(.25 - j * .4), sin(.25 - j * .4) - .1]]; }) }; };
 
 /** the animals of a collection. name, colour, colour of beak or bill, and its parts for a style */
 export const COLLECTIONS = {
   round: { t: 'Round animals', animals: {
-    duck: { t: 'Duck', ink: '#f6c425', shape: duck },
-    turtle: { t: 'Turtle', ink: '#3e8f6b', shape: turtle },
-    elephant: { t: 'Elephant', ink: '#5f86ad', shape: four([15, 8.5, 30, 22, 21, 4, 35, 17, 4, 8, .25, 15, 17, 2.6, 1.15, .1, 16, 2, -.7, 1, 0]) },
+    duck: { t: 'Duck', cells: 120, ink: '#f6c425', shape: duck },
+    turtle: { t: 'Turtle', cells: 80, ink: '#3e8f6b', shape: turtle },
+    elephant: { t: 'Elephant', cells: 170, ink: '#5f86ad', shape: four([15, 8.5, 30, 22, 21, 4, 35, 17, 4, 8, .25, 15, 17, 2.6, 1.15, .1, 16, 2, -.7, 1, 0]) },
+    whale: { t: 'Whale', cells: 130, ink: '#2f7f9e', shape: whale },
   } },
 };
-export const ANIMALS = Object.assign({}, ...Object.values(COLLECTIONS).map((c) => c.animals)), HOTINK = '#e5772e', EYE = '#1d1420';
+// a design keeps the place of its animal in this list, so new ones only come at the end
+export const ANIMALS = Object.assign({}, ...Object.values(COLLECTIONS).map((c) => c.animals)), IDS = Object.keys(ANIMALS), HOTINK = '#e5772e', EYE = '#1d1420';
 
 // --- one animal turning into another: part by part
-const gone = (p, other) => { const h = other.parts.find((q) => q.name === 'head').c, b = other.parts.find((q) => q.name === 'body').l, to = p.at === 'head' ? h : b.map((q) => q.slice(0, 3)).sort((x, y) => { const m = p.c || p.l[0], d = (q) => hypot(...q.map((v, i) => v - m[i])); return d(x) - d(y); })[0]; return p.l ? { ...p, l: p.l.map(() => [...to, .5]) } : { ...p, c: to, r: [.5, .5, .5] }; };
+const gone = (p, own, other) => { // it stays at the same place along the body, which goes from the back to the front in every animal
+  const line = (A) => A.parts.find((q) => q.name === 'body').l, m = p.c || p.l[0], far = line(own).map((q) => hypot(...m.map((v, i) => i < 3 ? v - q[i] : 0)) - q[3]), to = p.at === 'head' ? other.parts.find((q) => q.name === 'head').c : line(other)[far.indexOf(min(...far))].slice(0, 3);
+  return p.l ? { ...p, l: p.l.map(() => [...to, .5]) } : { ...p, c: to, r: [.5, .5, .5] };
+};
 const blend = (a, b, t) => ({ ...(t < .5 ? a : b), soft: mix(a.soft, b.soft, t), ...(a.l ? { l: mix(a.l, b.l, t) } : { c: mix(a.c, b.c, t), r: mix(a.r, b.r, t), u: norm(mix(a.u, b.u, t)), v: norm(mix(a.v, b.v, t)) }) });
 const between = (A, B, t) => {
   if (t <= 0) return A; if (t >= 1) return B;
-  const parts = []; for (const a of A.parts) { const b = B.parts.find((q) => q.name === a.name); parts.push(blend(a, b || gone(a, B), t)); } for (const b of B.parts) if (!A.parts.some((q) => q.name === b.name)) parts.push(blend(gone(b, A), b, t));
+  const parts = []; for (const a of A.parts) { const b = B.parts.find((q) => q.name === a.name); parts.push(blend(a, b || gone(a, A, B), t)); } for (const b of B.parts) if (!A.parts.some((q) => q.name === b.name)) parts.push(blend(gone(b, B, A), b, t));
   const near = t < .5 ? A : B;
   return { ...near, parts, ...(min(t, 1 - t) > .25 && { aims: [], calm: null }), eye: mix(A.eye, B.eye, t).map((v, i) => i === 3 ? round(v) : v), face: mix(A.face, B.face, t), foot: mix(A.foot, B.foot, t) };
 };
-export const shapeOf = (id, to, t, style) => { const s = { ...OPEN, ...style }, a = ANIMALS[id].shape(s); return to && to !== id && t > 0 ? between(a, ANIMALS[to].shape(s), t) : a; };
+export const shapeOf = (id, to, t, style, deep = 2.5) => { const s = { ...OPEN, ...style }, a = ANIMALS[id].shape(s); return stand(to && to !== id && t > 0 ? between(a, ANIMALS[to].shape(s), t) : a, deep); };
+// it goes down until its lowest place is so many mm under the ground, where it is cut flat to stand on
+const stand = (A, deep) => {
+  const low = min(...A.parts.map((p) => p.l ? min(...p.l.map((q) => q[2] - q[3])) : p.c[2] - hypot(p.r[0] * p.u[2], p.r[1] * p.v[2], p.r[2] * (p.u[0] * p.v[1] - p.u[1] * p.v[0])))), by = low + deep; if (by <= 0) return A; const z = (p) => p.map((v, i) => i === 2 ? v - by : v);
+  return { ...A, parts: A.parts.map((p) => p.l ? { ...p, l: p.l.map(z) } : { ...p, c: z(p.c) }), eye: [z(A.eye[0]), ...A.eye.slice(1)], face: [z(A.face[0]), A.face[1]], aims: A.aims.map(([p, d]) => [z(p), d]), ...(A.nose && { nose: [z(A.nose[0]), A.nose[1]] }), ...(A.calm && { calm: [z(A.calm[0]), ...A.calm.slice(1)] }) };
+};
 
 // without the points that lie on a straight way
 const few = (l) => l.filter((p, i) => { const a = l[i - 1], b = l[i + 1]; if (!a || !b) return true; const d = b.map((v, k) => v - a[k]), t = d.reduce((s, v, k) => s + v * (p[k] - a[k]), 0) / (d.reduce((s, v) => s + v * v, 0) || 1); return hypot(...p.map((v, k) => v - a[k] - d[k] * t)) > 1e-6; });
 
-/** the numbers for the core. o: animal, to, turn (0 to 1), style, size (1 as drawn), step, bar, wall, open (0 to 1), cell, round (0 to 1), seed, disk ([width, height] or null) */
+/** the numbers for the core. o: animal, to, turn (0 to 1), style, size (1 as drawn), step, bar, wall, open (0 to 1), cell (its width in mm, or minus how many), round (0 to 1), seed, disk ([width, height] or null) */
 export const bodyJob = (o, stl) => {
-  const A = shapeOf(o.animal, o.to, o.turn, o.style), k = o.size || 1, x = (p) => p.map((v) => v * k), wall = o.wall, a = [stl ? 21 : 20, o.step, o.bar, wall, o.open, o.cell, o.round, o.seed];
+  const A = shapeOf(o.animal, o.to, o.turn, o.style, 2.5 / (o.size || 1)), k = o.size || 1, x = (p) => p.map((v) => v * k), wall = o.wall, a = [stl ? 21 : 20, o.step, o.bar, wall, o.open, o.cell, o.round, o.seed];
   a.push(A.parts.length);
   for (const p of A.parts) { const thick = p.l ? max(...p.l.map((q) => q[3])) : min(...p.r); a.push(p.soft * k, p.last, p.ink === 0 && thick * k > wall + 2 ? 1 : 0, p.ink); if (p.l) { const l = few(p.l); a.push(0, l.length, ...l.flatMap(x)); } else a.push(1, ...x(p.c), ...x(p.r), ...p.u, ...p.v); }
   const spots = [[...x(A.face[0]), A.face[1] * k, .78, 1], ...(A.nose ? [[...x(A.nose[0]), A.nose[1] * k, .85, .95]] : []), ...(A.calm ? [[...x(A.calm[0]), A.calm[1] * k, A.calm[2], A.calm[3]]] : [])];

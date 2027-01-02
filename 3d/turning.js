@@ -21,7 +21,7 @@ const fill = () => {
   const spots = Array.from({ length: 60 }, (_, i) => { const z = 1 - 2 * (i + 0.5) / 60, a = i * 2.4, r = Math.cbrt(((i * 37) % 60 + 8) / 68) * 0.86, k = Math.sqrt(1 - z * z); return [k * Math.cos(a) * r, z * r, k * Math.sin(a) * r, 0.1 + (i * 7 % 5) * 0.022, i * 23 % 60 / 60]; }), ring = (x, y, r) => Array.from({ length: 28 }, (_, i) => [x + r * Math.cos(i / 14 * Math.PI), y + r * Math.sin(i / 14 * Math.PI)]);
   return (t, W, H) => { const s = Math.min(W, H) * 0.4; return [[0.9, ring(W / 2, H / 2, s)], ...spots.map(([x, y, z, r, when]) => [0.35 + 0.5 * (z + 1) / 2, ring(W / 2 + x * s, H / 2 + y * s, s * r * soft(Math.min(1, Math.max(0, t * 2 - when))))])]; };
 };
-export const WAY = { flat: lift, ball: fill }; // the others are wrapped
+export const WAY = { flat: lift, ball: fill, animal: fill }; // the others are wrapped
 
 /** plays once. asked: somebody pressed play, so it also moves when the system asks for less motion. box gets the class 'made' at the end, where the real picture takes over. Returns stop() */
 export const play = (canvas, id, cells, ratio, wait = 0, asked = false) => {

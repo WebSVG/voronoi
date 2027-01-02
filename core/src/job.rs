@@ -190,7 +190,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     }
     Ok(o)
 }
-/// A body of round parts, see `body.rs`: how far apart its points are, bar, wall, how open from 0 to 1, width of a cell, round, seed,
+/// A body of round parts, see `body.rs`: how far apart its points are, bar, wall, how open from 0 to 1, width of a cell or minus how many, round, seed,
 /// then the parts: how many, and for each its soft joint, when it opens, hollow, colour, and 0 with a list of balls (x, y, z, radius) or
 /// 1 with an egg (middle, half sizes, two directions). Then the spots (middle, radius, size, when they open), and the seeds with
 /// a place of their own (from, direction), the eyes (from, direction, radius, how many cells around it, how far), and the disk (x, radius,
@@ -198,7 +198,8 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
 fn body(i: &mut In, stl: bool) -> Result<Vec<u8>, String> {
     use crate::body::{build, Body, Cone, Form, Part};
     fn p3(i: &mut In) -> Result<[f64; 3], String> { Ok([i.num()?, i.num()?, i.num()?]) }
-    let (step, bar, wall, open, cell, round, seed) = (i.num()?.clamp(0.3, 10.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.0, 1.0), i.num()?.clamp(3.0, 100.0), i.num()?.clamp(0.0, 1.0), i.num()? as u32);
+    let (step, bar, wall, open, cell, round, seed) = (i.num()?.clamp(0.3, 10.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.4, 20.0), i.num()?.clamp(0.0, 1.0), i.num()?, i.num()?.clamp(0.0, 1.0), i.num()? as u32);
+    let cell = if cell < 0.0 { cell.clamp(-2000.0, -4.0) } else { cell.clamp(3.0, 100.0) };
     let parts = (0..i.count()?).map(|_| {
         let (soft, last, hollow, ink) = (i.num()?.max(0.01), i.num()?, i.num()? > 0.0, i.num()? as u32);
         let form = if i.num()? == 0.0 {

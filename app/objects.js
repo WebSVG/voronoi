@@ -1,3 +1,4 @@
+import { IDS } from './animals.js';
 // Objects that the cells can be rolled around, kept as formulas. Their sizes are in mm and can all be changed.
 // dims: id, name, from, to, first value, unit when it is not mm, step when it is not 1. The same outline as `profile` in core/src/roll.rs
 // dims of the side line stand first, those of what it looks like from above last. Their names are kept in designs, so a name never gets another meaning
@@ -12,6 +13,8 @@ export const OBJECTS = {
   // a box with rooms: the contents give the size, and the outer wall comes on top. Only the outer wall has cells
   box: { kind: 0, open: false, rooms: true, dims: [['nx', 'Rooms across', 1, 12, 4, '', 1], ['ny', 'Rooms deep', 1, 8, 2, '', 1], ['rx', 'Width of a room', 8, 150, 30], ['ry', 'Depth of a room', 8, 150, 30], tall(15, 200, 60), ['in', 'Inner walls, height', 10, 100, 80, '%', 5], ['thin', 'Inner walls, thickness', 0.8, 5, 1.2, 'mm', 0.1], ['edge', 'Round corners', 1, 30, 6, '', 0.5]] },
   // cells in space instead of around it, see core/src/foam.rs. bars, cells: what it can have
+  // animals of round parts, see animals.js and core/src/body.rs. Like foam it has cells of its own
+  animal: { kind: 20, foam: true, body: true, open: false, bars: [1.2, 5], cells: [30, 300], dims: [['animal', 'Animal', 0, IDS.length - 1, 0, ''], ['to', 'Turns into', 0, IDS.length - 1, 0, ''], ['turn', 'How far', 0, 100, 0, '%', 5], ['open', 'Openings', 0, 100, 60, '%', 5], ['size', 'Size', 50, 300, 100, '%', 5], ['head', 'Head', 70, 140, 100, '%', 5], ['round', 'Body', 70, 130, 100, '%', 5], ['legs', 'Legs', 50, 200, 100, '%', 5], ['ears', 'Ears', 50, 150, 100, '%', 5], ['skin', 'Wall', 1.2, 4, 2, '', 0.1], ['tag', 'Disk for an NFC tag', 0, 1, 0, ''], ['tagw', 'Disk, width', 15, 80, 30], ['tagh', 'Disk, height', 1, 4, 2, '', 0.5]] },
   ball: { kind: 3, foam: true, open: true, bars: [1.2, 5], cells: [12, 250], dims: [['w', 'Width', 40, 160, 70], ['skin', 'Skin', 1.2, 4, 1.4, '', 0.1]] }
 };
 /** What people look for. of: what builds it. say: what it is for. start: the wall it starts with. note: what to know before using it. The first group of an object also names designs without a recipe */
@@ -28,6 +31,7 @@ export const GROUPS = {
   pens: { t: 'Pen holder', of: 'box', icon: 'M6 12H38V28H6ZM10 2H13V11H10ZM20 4H23V11H20ZM30 1H33V11H30Z', say: 'Several rooms for pens, brushes and scissors.', start: { net: 'raised', wall: 1.6, puff: 1.2 } },
   beauty: { t: 'Cosmetics organizer', of: 'box', icon: 'M4 14H40V28H4ZM8 7L12 4V13H8ZM17 7L21 4V13H17ZM28 6H36V13H28Z', say: 'Rooms for lipsticks, brushes and bottles.', start: { small: 'low' } },
   parts: { t: 'Electronics organizer', of: 'box', icon: 'M3 8H41V27H3ZM6 11V24H13V11ZM16 11V16H27V11ZM16 19V24H27V19ZM30 11V24H38V11Z', say: 'Rooms for cables, cards and small parts.', start: { net: 'raised', wall: 1.6, puff: 1 } },
+  animal: { t: 'Animal', of: 'animal', icon: 'M4 17Q1 12 2 8Q7 12 12 11Q20 9 23 11Q20 3 27 2Q34 1 35 7L41 9L35 11Q33 14 34 18Q34 27 20 27Q8 27 4 17Z', gap: 2, say: 'A collection of round animals.', note: 'A first version: nobody has printed one yet, and openings underneath may need supports. It is saved as 3MF or STL, STEP is not possible yet.' },
   ball: { t: 'Foam ball', of: 'ball', icon: 'M22 2A13 13 0 1 1 21.9 2ZM17 6A4 4 0 1 0 17.1 6ZM27 7A3.2 3.2 0 1 0 27.1 7ZM15 16A3.4 3.4 0 1 0 15.1 16ZM26 15A4.4 4.4 0 1 0 26.1 15Z', say: 'Cells in space.' }
 };
 /** made: the recipe of a design, as 'group/name'. It only counts on the object that it is for */
@@ -36,6 +40,7 @@ export const recipeIn = (v, object) => typeof v === 'string' && /^[a-z]{1,20}\/[
 export const groupOf = (s) => recipeIn(s.made, s.object)?.split('/')[0] || Object.keys(GROUPS).find((k) => GROUPS[k].of === s.object) || 'flat';
 /** the cells fill this design instead of going around it */
 export const isFoam = (id) => !!OBJECTS[id]?.foam;
+export const isAnimal = (id) => !!OBJECTS[id]?.body;
 export const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 export const dimsOf = (id) => Object.fromEntries(OBJECTS[id].dims.map(([k, , , , v]) => [k, v]));
 /** What an object that isn't round looks like from above, as in core/src/outline.rs. far: how far its edge is from the middle in a direction, as a part of the radius of the round object with an edge as long. cross: how far it reaches to the right and to the left at a height from 0 to 1, as the same part. null: it is round */
@@ -52,6 +57,7 @@ export const aboveOf = (m) => {
 const boxOf = (m) => { const a = (n, r) => (n * r + (n - 1) * m.thin) / 2 + m.wall, x = a(m.nx, m.rx), y = a(m.ny, m.ry); return [x, y, Math.min(m.edge, 0.4 * Math.min(m.rx, m.ry) + m.wall)]; };
 /** m: the sizes, for a box also with its wall. Gives width, height and the six numbers of the side line. The width is that of the round object with the same way around, so that the cells keep their size */
 export const bodyOf = (id, m) => {
+  if (isAnimal(id)) return [m.size, m.size, [1, 1, 0, 0, 0, 0]];
   if (id === 'ball') return [m.w, m.w, [m.skin, 0, 0, 0, 0, 0]];
   const q = 2 / (aboveOf(m)?.wide || 2), { kind } = OBJECTS[id];
   if (m.nx) return [2 * boxOf(m)[0] * q, m.h, [1, 1, 0, 0, 0, 0]];

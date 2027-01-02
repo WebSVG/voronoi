@@ -34,7 +34,7 @@ body[data-mode=under] #bd-export .xtiles{flex:1}body[data-mode=under] #bd-export
 #insidebox button:disabled{opacity:.5;cursor:default}
 #twinhint{min-height:3.9em}
 .sforms .sf{display:block;width:100%;aspect-ratio:5/4;background:var(--stage);border-radius:4px;overflow:hidden}.sforms .sf img{display:block;width:100%;height:100%;object-fit:contain}.sforms .t{justify-content:flex-start;padding:4px 3px 5px;line-height:1.2}.sforms .t[aria-pressed=true]{background:var(--on);color:var(--on-ink);border-color:var(--on)}
-.smany summary{min-height:42px;display:flex;align-items:center;padding:0 9px;cursor:pointer;color:var(--go);font-weight:600}.smany summary::before{content:"+";width:1.1em}.smany[open] summary::before{content:"−"}
+.sinto .t{min-height:42px;justify-content:center}.smany summary{min-height:42px;display:flex;align-items:center;padding:0 9px;cursor:pointer;color:var(--go);font-weight:600}.smany summary::before{content:"+";width:1.1em}.smany[open] summary::before{content:"−"}
 /* the button on the picture, and the page for the object with its drawing */
 #tostudio{position:absolute;left:12px;top:36px;max-width:calc(100% - 24px)}.opic{width:52px;height:36px;color:var(--soft)}#studio{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--card);color:var(--ink);overflow:hidden;font-size:15px}#studio[open]{display:flex;flex-direction:column}#studio .libtop{gap:10px}#studio [data-done][hidden]{display:none}
 #sbody{flex:1 1 0;min-height:0;display:grid}#sbody:not(.split) #spic,#sbody:not(.split) #sside{display:none}#sobj{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:16px 20px;align-content:start;max-width:1160px;overflow-y:auto}

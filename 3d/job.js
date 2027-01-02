@@ -1,6 +1,7 @@
 // The bytes that go to the core and come back. The other side is core/src/job.rs, keep both the same.
 import { work, region, solidOf, sizesOf, allOf, AMOUNT, ONE3, onObject } from '../app/design.js';
-import { OBJECTS, bodyOf, deepest, isFoam, aboveOf } from '../app/objects.js';
+import { OBJECTS, bodyOf, deepest, isFoam, isAnimal, aboveOf } from '../app/objects.js';
+import { IDS, bodyJob } from '../app/animals.js';
 import { toPoints, inset } from '../engine/index.js';
 
 const FRAME = 0xffffffff;
@@ -44,7 +45,14 @@ const withArcs = (cmds) => {
   const [a, b] = [out[0], out.at(-1)]; if (out.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-7) out.pop();
   return out;
 };
+/** how far apart the points of an animal are, in mm. The core makes them wider for a very large one */
+const beast = (d, what, error) => {
+  if (what === 'step') throw new Error('An animal has no faces for STEP yet. Save 3MF or STL.');
+  const m = sizesOf(solidOf(d)), k = m.size / 100;
+  return bodyJob({ animal: IDS[m.animal], to: IDS[m.to], turn: m.turn / 100, style: { head: m.head / 100, round: m.round / 100, legs: m.legs / 100, ears: m.ears / 100 }, size: k, step: (what === 'small' ? 2.4 : error ? Math.min(1, Math.max(0.7, error * 10)) : 1) * Math.max(0.7, k), bar: barOf(d), wall: m.skin, open: m.open / 100, cell: -countOf(d), round: d.round / 100, seed: d.seed, disk: m.tag ? [m.tagw, m.tagh] : null }, what === 'stl');
+};
 export const pack = (d, what = 'shape', error = 0) => {
+  if (isAnimal(solidOf(d).object)) return beast(d, what, error);
   if (rolled(d)) return around(d, what, error);
   const small = what === 'small', exact = what === 'step' || error > 0, o = solidOf(d), out = work(solid(d)), no = (k) => ONE3[k].indexOf(o[k]);
   const a = [what === 'step' ? 6 : error ? (what === 'stl' ? 10 : 9) : what === 'stl' ? 2 : 1, no('look'), o.floor, o.amounts[o.look] ?? AMOUNT[o.look], o.lift, no('high'), o.seed, d.w, d.h, o.climb, o.mixed, no('tilt'), no('form'), o.bent, o.across ? 1 : 0, o.edge, error || (small ? 20 : 60)];
@@ -62,7 +70,7 @@ export const unpack = (bytes) => {
   if (kind === 2) return { file: b.slice(16, 16 + n), open: extra };
   if (kind === 3) return { file: b.slice(16, 16 + n), faces: extra, points: new Uint32Array(b.buffer, b.byteOffset, 4)[3] };
   const left = () => b.byteOffset + b.length - from, tris = extra, runs = new Uint32Array(b.buffer, b.byteOffset, 4)[3]; let from = at; const take = (Kind, bytes) => new Kind(b.buffer.slice(from, from += bytes));
-  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), ...([4, 40].includes(left()) && { open: take(Uint32Array, 4)[0] }), ...(left() === 36 && { became: ['net', 'double', 'foam'][take(Uint32Array, 4)[0]], foamAt: take(Float32Array, 4)[0], most: take(Float32Array, 4)[0], spans: spansOf(take(Float32Array, 24)) }) };
+  return { pos: take(Float32Array, n * 12), nor: take(Int8Array, n * 4), idx: take(Uint32Array, tris * 12), runs: take(Uint32Array, runs * 8), ...(left() === 20 && { body: Object.fromEntries([...take(Uint32Array, 20)].map((v, i) => [['edges', 'openings', 'cells', 'pieces', 'bare'][i], v])) }), ...([4, 40].includes(left()) && { open: take(Uint32Array, 4)[0] }), ...(left() === 36 && { became: ['net', 'double', 'foam'][take(Uint32Array, 4)[0]], foamAt: take(Float32Array, 4)[0], most: take(Float32Array, 4)[0], spans: spansOf(take(Float32Array, 24)) }) };
 };
 export const isFrame = (part) => part === FRAME;
 

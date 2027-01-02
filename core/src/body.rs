@@ -126,7 +126,7 @@ pub struct Body {
     pub wall: f64,
     /// 0 closed, 1 open wherever it can be
     pub open: f64,
-    /// how wide a cell is
+    /// how wide a cell is, or with a minus how many cells there are
     pub cell: f64,
     pub round: f64,
     pub seed: u32,
@@ -152,7 +152,7 @@ impl Body {
     /// less than 0 inside
     pub fn outside(&self, p: P3) -> f64 {
         let d = -soft(-self.join(p, |_| true), p[2], FOOT);
-        if self.disk[1] > 0.0 { soft(d, self.plate(p), 1.0) } else { d }
+        if self.disk[1] > 0.0 { soft(d, self.plate(p), 1.0).max(-p[2]) } else { d }
     }
     /// the disk, with a small round edge
     fn plate(&self, p: P3) -> f64 {
@@ -439,9 +439,15 @@ fn look(b: &mut Body) {
 }
 pub fn build(mut b: Body) -> Result<Made, String> {
     look(&mut b);
-    make(&b)
+    make(b)
 }
-fn make(b: &Body) -> Result<Made, String> {
+/// the width that gives so many cells
+fn width(b: &Body, s: &Skin, n: f64) -> f64 {
+    let one = Body { cell: 1.0, parts: vec![], spots: b.spots.clone(), aims: vec![], eyes: vec![], ..*b };
+    let sum: f64 = s.t.iter().map(|t| { let [p, q, r] = t.map(|i| s.p[i]); len(cross(sub(q, p), sub(r, p))) / 2.0 / wish(&one, p, 1.0).0.powi(2) }).sum();
+    (sum / 0.95 / n).sqrt().clamp(3.0, 100.0)
+}
+fn make(mut b: Body) -> Result<Made, String> {
     if b.parts.is_empty() { return Err("The body has no parts".into()); }
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in &b.parts { p.form.reach(&mut lo, &mut hi); }
@@ -449,8 +455,10 @@ fn make(b: &Body) -> Result<Made, String> {
     let side_to = hi[1].max(-lo[1]);
     let h = b.step.max((hi[0] - lo[0]).max(side_to * 2.0).max(hi[2]) / 260.0);
     (lo, hi) = ([lo[0] - 2.0 * h - 2.0, -side_to - 2.0 * h - 2.0, -2.0 * h], [hi[0] + 2.0 * h + 2.0, side_to + 2.0 * h + 2.0, hi[2] + 2.0 * h + 2.0]);
+    let shell = skin(&|p| b.outside(p), lo, hi, h);
+    if b.cell < 0.0 { b.cell = width(&b, &shell, -b.cell); }
+    let b = &b;
     let (out, inn) = (|p: P3| b.outside(p), |p: P3| b.inside(p));
-    let shell = skin(&out, lo, hi, h);
     if shell.t.is_empty() { return Err("The body is empty".into()); }
     let pieces = { let mut up: Vec<usize> = (0..shell.p.len()).collect(); for t in &shell.t { for k in 1..3 { let (a, b) = (root(&mut up, t[0]), root(&mut up, t[k])); up[a] = b; } } (0..up.len()).filter(|&i| up[i] == i).count() };
     let mut inks: Vec<u32> = b.parts.iter().map(|p| p.ink).filter(|&i| i > 0).collect(); inks.sort_unstable(); inks.dedup();
