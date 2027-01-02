@@ -1,32 +1,33 @@
 // The page that turns 2D into 3D: choose how, then change the sizes on a drawing that lies on the cut through the middle. A ready design opens here too, before it is used.
 // It works on a copy of the design, so nothing outside changes before Done. Drawing and object always belong to the same calculation and are painted in the same frame.
-import { LIM, LIM3, edit, check, solidOf, sizesOf, keepSize } from '../app/design.js';
-import { OBJECTS, CC0, isFoam, isRound } from '../app/objects.js';
+import { FIRST, LIM, LIM3, edit, check, solidOf, sizesOf, keepSize } from '../app/design.js';
+import { OBJECTS, GROUPS, ABOVE, CC0, isFoam, isRound, groupOf } from '../app/objects.js';
+import { RECIPES, inGroup, solidFor, fewOf, cellsOf } from '../app/recipes.js';
 import { rolled, room, spanIn, within, depthIn } from './job.js';
 import { play } from './turning.js';
 import { draw, plate, outline, measures, mm } from './drawing.js';
 
-export const PIECE = { flat: ['Flat piece', 'M2 20L12 9H42L32 20V25H2ZM2 20H32L42 9V14L32 25'], vase: ['Vase', 'M17 2H27Q26 8 32 13Q35 20 28 28H16Q9 20 12 13Q18 8 17 2Z'], lamp: ['Lamp shade', 'M16 4H28L38 26H6Z'], ball: ['Foam ball', 'M22 2A13 13 0 1 1 21.9 2ZM17 6A4 4 0 1 0 17.1 6ZM27 7A3.2 3.2 0 1 0 27.1 7ZM15 16A3.4 3.4 0 1 0 15.1 16ZM26 15A4.4 4.4 0 1 0 26.1 15Z'] };
+const KINDS = { flat: { t: 'Flat piece' }, ...GROUPS };
 // what happens to the drawing: as a title, in a word, and in full
 const SAYS = {
   flat: ['Give it height', 'Given height', 'Your drawing becomes a plate with a relief. It can also bend, like a bowl or a wave. Your cells and your outline stay as they are.'],
-  vase: ['Wrap it around a vase', 'Wrapped', 'Your cells are placed anew, above a closed floor, so that they close all around. This is the only step that changes your drawing: the outline goes, and cells you placed by hand stay as far as they fit. Afterwards 2D shows the vase laid flat, with the same cells. Flat piece brings your drawing back.'],
-  lamp: ['Wrap it around a lamp shade', 'Wrapped', 'Your cells are placed anew, so that they close all around. Both ends are open. This is the only step that changes your drawing: the outline goes, and cells you placed by hand stay as far as they fit. Afterwards 2D shows the lamp shade laid flat, with the same cells. Flat piece brings your drawing back.'],
   ball: ['Fill a ball with new cells', 'New cells', 'A ball needs cells in space, so these are new. They keep your settings, such as the number of cells and the bar width.']
 };
+for (const [k, { t, say }] of Object.entries(GROUPS)) SAYS[k] ||= [`Wrap it around a ${t.toLowerCase()}`, 'Wrapped', `${say} Your cells are placed anew, so that they close all around. Cells placed by hand stay as far as they fit. Flat piece brings your drawing back.`];
+const LATE = ['above', 'many', 'strong', 'twist'], ROUND = 'M22 3A12 12 0 1 1 21.9 3Z', SEEN = [ROUND, 'M22 7Q40 7 40 15Q40 23 22 23Q4 23 4 15Q4 7 22 7Z', 'M15 3H29L36 15L29 27H15L8 15Z', 'M22 3Q26 3 27 6Q31 5 33 9Q31 12 34 15Q31 18 33 21Q31 25 27 24Q26 27 22 27Q18 27 17 24Q13 25 11 21Q13 18 10 15Q13 12 11 9Q13 5 17 6Q18 3 22 3Z', 'M22 11Q16 1 22 1Q28 1 22 11Q32 6 34 12Q35 17 24 15Q34 24 28 27Q23 29 22 18Q21 29 16 27Q10 24 20 15Q9 17 10 12Q12 6 22 11Z']; // what it looks like from above
 const FRONT = -Math.PI / 2, SHOWN = 3500; // how long the extra lines stay, in ms
 const near = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); };
 
 /** use: { hire(): a worker, makeViewer, dark(), picture(d, object): html of a picture, flat(d): html of the drawing, sheet(d, whole): its cells for the moving picture, forms: html of the forms, relief(d): what the surface adds, done(d) } */
 export const makeStudio = (use) => {
   const box = document.createElement('dialog'); box.id = 'studio'; box.setAttribute('aria-labelledby', 'studio-t'); document.body.append(box);
-  box.innerHTML = `<div class="libtop"><h2 id="studio-t"></h2><button class="b" data-cancel></button><button class="b go" data-done></button></div><div id="sbody"><div id="sobj" role="group" aria-label="How it becomes 3D"><p class="swhy">Your drawing is flat. Choose what turns it into 3D. You can come back and change this at any time.</p>${Object.entries(PIECE).map(([k, [t]]) => `<div class="sone"><button data-object="${k}"><span class="sway"><span class="s2d"></span><span class="sarrow" aria-hidden="true"></span><span class="xpic"><canvas aria-hidden="true"></canvas><span class="s3d"></span></span></span><b class="sdo">${SAYS[k][0]}</b><b class="sname">${t}</b><small class="sword">${SAYS[k][1]}</small><small class="ssay">${SAYS[k][2]}</small></button><button class="again" data-again="${k}" title="Play again" aria-label="Play again: ${SAYS[k][0]}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4.2 7.2A6.5 6.5 0 1 1 3.5 10.8M4 3V7.6H8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`).join('')}</div>
+  box.innerHTML = `<div class="libtop"><h2 id="studio-t"></h2><button class="b" data-cancel></button><button class="b go" data-done></button></div><div id="sbody"><div id="sobj" role="group" aria-label="How it becomes 3D"><p class="swhy">Your drawing is flat. Choose what turns it into 3D. You can come back and change this at any time.</p>${Object.entries(KINDS).map(([k, { t }]) => `<div class="sone"><button data-object="${k}"><span class="sway"><span class="s2d"></span><span class="sarrow" aria-hidden="true"></span><span class="xpic"><canvas aria-hidden="true"></canvas><span class="s3d"></span></span></span><b class="sdo">${SAYS[k][0]}</b><b class="sname">${t}</b><small class="sword">${SAYS[k][1]}</small><small class="ssay">${SAYS[k][2]}</small></button><button class="again" data-again="${k}" title="Play again" aria-label="Play again: ${SAYS[k][0]}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4.2 7.2A6.5 6.5 0 1 1 3.5 10.8M4 3V7.6H8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`).join('')}</div>
     <div id="spic"><canvas id="sview" role="img" aria-label="The object with its measures. Drag to turn it"></canvas><svg id="sdraw" aria-hidden="true"></svg><p id="sbusy" role="status" hidden></p><div id="stools"><button class="b" data-whole aria-pressed="false">Whole object</button><div class="seg" role="group" aria-label="Zoom"><button data-szoom="0.8" aria-label="Zoom out">−</button><button data-szoom="1.25" aria-label="Zoom in">+</button></div><button class="b" data-front>Reset</button></div></div>
     <div id="sside"><p id="smore" hidden>Change what you like, or use it as it is. Cells, surface and colours can be changed in the menu afterwards.</p><div id="srows"></div><p class="hint" id="ssays"></p><p class="hint" id="show"></p><p class="hint" id="sfree">Yours to use in any way, also to sell. <a href="${CC0}" target="_blank" rel="noopener">Licence CC0</a></p></div></div>`;
   const $ = (q) => box.querySelector(q), all = (q) => box.querySelectorAll(q), svg = $('#sdraw'), pic = $('#spic');
   // d: the copy that is changed. shown: what the last calculation made of it, { d, deep, size }. on: the size that is touched
   let d = null, was = null, deep = null, shown = null, view = null, worker = null, on = '', help = false, helpT = 0, busyT = 0, busy = false, wish = false, first = 0, run = 0, whole = false, fresh = true, held = false, grab = null, moved = false, ready = null, stops = [];
-  const s = () => solidOf(d), object = () => s().object, net = () => s().net === 'open' && !isFoam(object());
+  const s = () => solidOf(d), object = () => s().object, group = () => groupOf(s()), recipe = () => RECIPES.find((r) => r.id === s().made), net = () => s().net === 'open' && !isFoam(object());
 
   // ---- the sizes: id, name, from, to, step, unit ----
   const rows = () => {
@@ -99,6 +100,7 @@ export const makeStudio = (use) => {
 
   // ---- the sliders ----
   const values = () => {
+    if (isRound(object())) { const m = sizesOf(s()); for (const [k, off] of [['out', !m.rings], ['many', m.above < 2], ['strong', !m.above], ['twist', !m.above]]) { const e = $(`[data-row=${k}]`); if (e) e.hidden = off; } all('[data-above]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.above === m.above)); all('[data-start]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.start === s().made)); }
     for (const [k, , a, b] of rows()) { const e = $(`[data-size="${k}"]`), n = $(`[data-type="${k}"]`), v = value(k); if (!e) continue; e.min = a; e.max = Math.max(b, v); e.value = v; if (document.activeElement !== n) { n.value = mm(v); n.classList.remove('bad'); } }
     extras(); cells(); const o = object(), now = deep?.became, t = net() ? depthIn(d, deep) : 0; $('#ssays').textContent = o === 'flat' ? 'The outline is chosen in the menu, under 2D into 3D.' : o === 'ball' ? 'Skin is how thick the net on the outside is. The ball has no flat foot, so print it with supports or a raft.' : !net() ? `The wall is closed.${s().net === 'hollows' ? '' : ` ${s().net === 'pebbles' ? 'The stones' : 'The bars'} stand out of it, so the whole object is up to ${mm(2 * s().puff)} mm wider than these measures.`}` : now === 'foam' ? `The wall is foam, ${mm(t + 2 * s().wall)} mm thick.` : now === 'double' ? `The wall is two nets, ${mm(t)} mm apart.` : s().inside === 'auto' && room(d) < 1 ? 'The wall is one net. There is no room behind it.' : 'The wall is one net. Depth puts more behind it.';
   };
@@ -112,10 +114,14 @@ export const makeStudio = (use) => {
     if (object() !== 'flat') return; const t = s(); all('[data-form]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.form === t.form)); const e = $('[data-row=bent]'); e.classList.toggle('off', t.form === 'flat'); e.inert = t.form === 'flat';
     $('#stotal').textContent = shown && solidOf(shown.d).object === 'flat' ? `${mm(shown.size[2])} mm` : ''; $('#sfrom').textContent = `From the floor, the rim${t.high === 'level' ? ' and the bend' : ', the bend and the climb'} here, and from ${use.relief(d)}, which you set under Surface in the menu.`;
   };
-  const line = ([k, t, a, b, step, unit]) => `<div class="r" data-row="${k}"><label for="s-${k}">${t}${unit ? `, ${unit}` : ''}</label><input type="range" id="s-${k}" data-size="${k}" min="${a}" max="${b}" step="${step}"><input class="n" data-type="${k}" inputmode="decimal" autocomplete="off" aria-label="${t}, exact value"></div>`;
+  // the recipes of a group, as pictures with the cells of the user
+  const starts = () => `<h3>Start from</h3><div class="looks n4 sforms" role="group" aria-label="Form to start from">${inGroup(group()).map((r) => `<button class="t" data-start="${r.id}"><span class="sf"></span>${r.t}</button>`).join('')}</div>`;
+  const startPics = () => { const from = was, me = run, g = group(), { net, small, wall, puff } = s(); all('[data-start]').forEach((b) => use.picture(from, { ...solidFor(RECIPES.find((r) => r.id === b.dataset.start)), net, small, wall, puff, twin: 0 }).then((h) => { if (me === run && group() === g) b.querySelector('.sf').innerHTML = h; }).catch(console.error)); };
+  const above = () => `<h3>Seen from above</h3><div class="looks n5" role="group" aria-label="What it looks like from above">${ABOVE.map((t, i) => `<button class="t" data-above="${i}"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="${SEEN[i]}" fill="currentColor"/></svg>${t}</button>`).join('')}</div>`;
+  const line = ([k, t, a, b, step, unit]) => k === 'above' ? '' : `<div class="r" data-row="${k}"><label for="s-${k}">${t}${unit ? `, ${unit}` : ''}</label><input type="range" id="s-${k}" data-size="${k}" min="${a}" max="${b}" step="${step}"><input class="n" data-type="${k}" inputmode="decimal" autocomplete="off" aria-label="${t}, exact value"></div>`;
   const side = () => {
-    const l = rows().map((x) => [x[0], line(x)]), of = (...k) => l.filter((x) => k.includes(x[0])).map((x) => x[1]).join(''), climb = of('climb');
-    $('#srows').innerHTML = object() !== 'flat' ? l.map((x) => x[1]).join('') + (isRound(object()) ? `<h3>When the size changes</h3><div class="seg" role="group" aria-label="What the cells do when the size changes"><button data-dense="no">Same cells</button><button data-dense="yes">Same cell size</button></div><p class="hint" id="scells" role="status"></p>` : '') : `${of('w', 'h', 'floor', 'edge')}<h3>Form</h3>${use.forms}${of('bent')}${climb}<p class="hint">${climb ? 'Form, Bend and Climb are also in the menu, under Form and Highest place. They are' : 'Form and Bend are also in the menu, under Form. They are'} the same settings, so a change here shows there too.</p><div class="r" id="stotalrow"><span>Total height</span><output id="stotal"></output></div><p class="hint" id="sfrom"></p>`; values();
+    const l = rows().map((x) => [x[0], line(x)]), of = (...k) => l.filter((x) => k.includes(x[0])).map((x) => x[1]).join(''), climb = of('climb'), few = isRound(object()) ? fewOf(recipe(), group()) : [];
+    $('#srows').innerHTML = object() !== 'flat' ? (isRound(object()) ? `${starts()}<h3>Size</h3>${of(...few, 'wall', 'twin')}<details class="smany"><summary>More about the side</summary>${l.filter((x) => ![...LATE, ...few, 'wall', 'twin'].includes(x[0])).map((x) => x[1]).join('')}</details>${above()}${of(...LATE)}` : l.map((x) => x[1]).join('')) + (isRound(object()) ? `<h3>When the size changes</h3><div class="seg" role="group" aria-label="What the cells do when the size changes"><button data-dense="no">Same cells</button><button data-dense="yes">Same cell size</button></div><p class="hint" id="scells" role="status"></p>` : '') : `${of('w', 'h', 'floor', 'edge')}<h3>Form</h3>${use.forms}${of('bent')}${climb}<p class="hint">${climb ? 'Form, Bend and Climb are also in the menu, under Form and Highest place. They are' : 'Form and Bend are also in the menu, under Form. They are'} the same settings, so a change here shows there too.</p><div class="r" id="stotalrow"><span>Total height</span><output id="stotal"></output></div><p class="hint" id="sfrom"></p>`; values(); if (isRound(object())) startPics();
   };
   $('#sside').addEventListener('input', (e) => {
     const { size, type } = e.target.dataset; if (size) { held = true; change({ [size]: +e.target.value }); touch(size); }
@@ -128,14 +134,18 @@ export const makeStudio = (use) => {
   // ---- choosing ----
   const split = (yes) => {
     $('#sbody').classList.toggle('split', yes); const done = $('[data-done]'); done.hidden = !yes; done.textContent = ready ? 'Use this design' : 'Done'; $('[data-cancel]').textContent = ready ? 'Back to all designs' : 'Cancel'; box.classList.toggle('sready', !!ready); $('#smore').hidden = !ready;
-    $('#studio-t').textContent = ready ? ready.title : 'Turn 2D into 3D'; $('#show').textContent = ready || object() === 'flat' ? '' : SAYS[object()][2]; all('[data-object]').forEach((b) => b.setAttribute('aria-pressed', yes && b.dataset.object === object()));
+    $('#studio-t').textContent = ready ? ready.title : 'Turn 2D into 3D'; $('#show').textContent = ready || object() === 'flat' ? '' : `${recipe()?.note || GROUPS[group()].note || ''} ${SAYS[group()][2]}`.trim(); all('[data-object]').forEach((b) => b.setAttribute('aria-pressed', yes && b.dataset.object === group())); if (yes) $('#sobj [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   const enter = () => {
-    first = d.pts.length; split(true); on = object() === 'lamp' ? 'low' : 'w'; help = false; fresh = true; shown = null; grab = null; held = false; $('[data-whole]').hidden = object() === 'flat'; $('#sfree').hidden = object() === 'flat'; svg.innerHTML = ''; side(); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on && object() !== 'flat'));
+    first = d.pts.length; split(true); on = isRound(object()) && OBJECTS[object()].kind !== 1 ? 'low' : 'w'; help = false; fresh = true; shown = null; grab = null; held = false; $('[data-whole]').hidden = object() === 'flat'; $('#sfree').hidden = object() === 'flat'; svg.innerHTML = ''; side(); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on && object() !== 'flat'));
     if (!view) { view = use.makeViewer($('#sview')); view.after(paint); } view.dark(use.dark()); view.size(); shape();
   };
+  // a recipe with its sizes and its wall. It also brings as many cells as suit it, as long as nobody has chosen cells
+  const take = (solid) => { const r = RECIPES.find((x) => x.id === solid.made), own = was.edited || was.skin || was.lib || was.follow || was.density !== 'even' || was.count !== FIRST.count; d = edit(d, { ...(r && !own && d.count !== cellsOf(r) && { count: cellsOf(r) }), solid: { ...s(), ...solid, dims: { ...s().dims, ...solid.dims } } }); };
+  // the wall that an object starts with. The design keeps its own wall on the object that it has already
+  const made = (from, g) => { const old = solidOf(from), { net, small, wall, puff } = old, [r] = inGroup(g); return groupOf(old) === g ? old : { net, small, wall, puff, ...(r ? solidFor(r) : { ...GROUPS[g]?.start, object: GROUPS[g]?.of || g, made: null }) }; };
   const pictures = () => {
-    const from = d, me = run, flat = use.flat(from); for (const b of all('[data-object]')) { const id = b.dataset.object; b.querySelector('.s2d').innerHTML = id === 'ball' ? '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" fill="none" stroke="currentColor" stroke-dasharray="4 4"/></svg>' : flat; b.querySelector('.s3d').innerHTML = ''; use.picture(from, id).then((h) => { if (me === run) b.querySelector('.s3d').innerHTML = h; }).catch(console.error); }
+    const from = d, me = run, flat = use.flat(from); for (const b of all('[data-object]')) { const id = b.dataset.object; b.querySelector('.s2d').innerHTML = id === 'ball' ? '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" fill="none" stroke="currentColor" stroke-dasharray="4 4"/></svg>' : flat; b.querySelector('.s3d').innerHTML = ''; use.picture(from, made(from, id)).then((h) => { if (me === run) b.querySelector('.s3d').innerHTML = h; }).catch(console.error); }
   };
   const turn = (b, wait, asked) => { const id = b.dataset.object, { cells, ratio } = use.sheet(was, id === 'flat'); return play(b.querySelector('canvas'), id, cells, ratio, wait, asked); };
   const show = () => { stops.forEach((f) => f()); stops = [...all('[data-object]')].map((b, i) => turn(b, i * 250)); };
@@ -145,7 +155,9 @@ export const makeStudio = (use) => {
     if (x.again) { const l = [...all('[data-object]')], i = l.findIndex((o) => o.dataset.object === x.again); stops[i]?.(); stops[i] = turn(l[i], -350, true); }
     else if (x.form) { help = true; d = edit(d, { solid: { ...s(), form: x.form } }); side(); touch('bent'); shape(); }
     else if (x.dense) { d = keepSize(d, x.dense === 'yes'); values(); }
-    else if (x.object) { if (x.object === object() && $('#sbody').classList.contains('split')) return; deep = null; d = edit(d, { solid: { ...s(), object: x.object } }); enter(); }
+    else if (x.object) { if (x.object === group() && $('#sbody').classList.contains('split')) return; deep = null; take(made(was, x.object)); enter(); }
+    else if (x.start) { take(solidFor(RECIPES.find((r) => r.id === x.start))); fresh = true; side(); shape(); }
+    else if (x.above) { change({ above: +x.above }); }
     else if ('cancel' in x) box.close(); else if ('done' in x) { const n = check(d); box.close(); if (n && ready) ready.use(n); else if (n && d !== was) use.done(n); }
     else if ('whole' in x) { whole = !whole; b.setAttribute('aria-pressed', whole); planes(); } else if (x.szoom) view?.zoom(+x.szoom); else if ('front' in x) front();
   });

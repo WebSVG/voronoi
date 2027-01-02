@@ -1,6 +1,6 @@
 // The bytes that go to the core and come back. The other side is core/src/job.rs, keep both the same.
 import { work, region, solidOf, sizesOf, AMOUNT, ONE3, onObject } from '../app/design.js';
-import { OBJECTS, bodyOf, deepest, isFoam } from '../app/objects.js';
+import { OBJECTS, bodyOf, deepest, isFoam, aboveOf } from '../app/objects.js';
 import { toPoints, inset } from '../engine/index.js';
 
 const FRAME = 0xffffffff;
@@ -18,7 +18,7 @@ const shown = (w, h, twin) => SHOWN * Math.max(1, Math.max(w, h) / 125) * (twin 
 const into = (v, l) => l ? Math.min(l[1], Math.max(l[0], v)) : v;
 export const barOf = (d) => into(Math.max(LEAST, d.gap), OBJECTS[solidOf(d).object]?.bars), countOf = (d) => into(d.count, OBJECTS[solidOf(d).object]?.cells);
 /** how much space there is behind the first net, and how much of it is used: 0 for one net, then a second net, then foam. Without Auto the core keeps it within its limits. Less than 1 mm would close when it is printed */
-export const room = (d) => { const s = solidOf(d); return s.object === 'flat' || isFoam(s.object) ? 0 : Math.min(60, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall)); };
+export const room = (d) => { const s = solidOf(d); return s.object === 'flat' || isFoam(s.object) ? 0 : Math.min(60, deepest(s.object, bodyOf(s.object, sizesOf(s)), s.wall, aboveOf(sizesOf(s)))); };
 export const twinOf = (d) => { const s = solidOf(d); if (s.object === 'flat' || isFoam(s.object) || s.net !== 'open' || (!s.twin && s.inside === 'auto')) return 0; if (s.inside !== 'auto') return s.twin; const most = room(d); return most < 1 ? 0 : Math.min(most, Math.max(1, s.twin)); };
 /** the limits of the depth without Auto. None while they are not known, or when the choice doesn't fit and Auto helps out. deep: what the last shape said */
 export const spanIn = (s, deep, k = s.inside) => k === 'auto' ? null : deep?.spans?.[k];
@@ -28,6 +28,7 @@ const around = (d, what, error) => {
   const s = solidOf(d), o = OBJECTS[s.object], body = bodyOf(s.object, sizesOf(s)), [w, h, form] = body, amount = s.net === 'hollows' ? Math.min(s.puff, s.wall * 0.8) : s.puff, twin = twinOf(d);
   const a = [what === 'step' ? 5 : (what === 'stl' ? 4 : 3) + (error ? 4 : 0), o.kind, ...form, w, h, o.open ? 1 : 0, barOf(d), s.wall, ONE3.net.indexOf(s.net), amount, d.round / 100, what === 'small' ? Math.max(w, h) / 300 : error || (o.foam ? w / 600 : shown(w, h, twin || ['double', 'foam'].includes(s.inside))), twin, s.net === 'open' ? ONE3.inside.indexOf(s.inside) : 0];
   if (o.foam) a.push(0, countOf(d), d.even, 0, d.seed); else { const l = onObject(d); a.push(1, 1, l.length, ...l.flat()); } // the same centres as in 2D
+  a.push(...(aboveOf(sizesOf(s))?.job || [0, 3, 0, 0]));
   return new Uint8Array(new Float64Array(a).buffer);
 };
 

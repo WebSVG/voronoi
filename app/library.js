@@ -3,7 +3,7 @@
 import { GROUPS, LIST } from './library/list.js';
 import { SKINS, skinOf } from '../engine/skins.js';
 import { ico } from './icons.js';
-import { OBJECTS } from './objects.js';
+import { GROUPS as OF, groupOf, nameOf } from './objects.js';
 const url = (name) => new URL('library/' + name, import.meta.url), shapes = () => import('./library/shapes.js').then((m) => m.SHAPES);
 export const titled = (name) => ['Flower', 'Ring', 'Panel with holes'].includes(name) || LIST.some((x) => x.title === name);
 export const known = (ref) => LIST.find((x) => x.ref === ref);
@@ -14,8 +14,8 @@ export const SIMPLE = [
   ['rect', 'Box', 'M3 6H29V22H3Z', 'Four straight sides, in any size.', 'Panels, trays, coasters and doors.'], ['round', 'Round', 'M16 4a12 10 0 1 0 .01 0Z', 'A circle or an oval.', 'Trivets, clock faces and lids.'],
   ['arch', 'Arch', 'M4 24V14a12 10 0 0 1 24 0V24Z', 'A round top on a straight base.', 'Window pictures, mirrors and lanterns.'], ['leaf', 'Leaf', 'M2 14Q16 -4 30 14Q16 32 2 14Z', 'Two curves with two tips.', 'Pendants, earrings and place cards.']
 ];
-export const shapeName = (d) => d.flat ? `${OBJECTS[d.solid.object].t} laid flat` : d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
-const bodyName = (d) => OBJECTS[d.solid?.object]?.t.toLowerCase();
+export const shapeName = (d) => d.flat ? `${OF[groupOf(d.solid)].t} laid flat` : d.shape === 'custom' ? d.custom.name : SIMPLE.find((x) => x[0] === d.shape)[1];
+const bodyName = (d) => d.solid && groupOf(d.solid) !== 'flat' ? nameOf(d.solid) : undefined;
 const cellsName = (d) => d.skin ? skinOf(d.skin).t : 'Free cells';
 export const chosen = (d) => `${cellsName(d)}, ${shapeName(d)}`;
 const USE = {

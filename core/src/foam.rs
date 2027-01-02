@@ -989,6 +989,7 @@ mod tests {
         let mut seen = 0;
         for (kind, w, h, form, open) in [(1, 110.0, 150.0, [0.72, 0.5, 0.34], false), (0, 120.0, 100.0, [0.5, 1.0, 0.0], true), (2, 100.0, 96.0, [0.46, 0.46, 0.54], true), (0, 80.0, 80.0, [1.0; 3], true), (0, 130.0, 90.0, [0.9, 1.0, 0.2], false)] {
             for (n, bar, seed) in [(100, 1.2, 2), (160, 2.0, 1), (160, 4.0, 3), (300, 2.0, 1)] {
+                let form = crate::roll::form(&form);
                 let (_, strip, s) = rolled(&Job { kind, form, w, tall: h, open, bar, wall: 1.6, face: 0, amount: 0.0, round: 0.6, error: 0.05, cells: Cells::Free { n, even: 4, small: 0.0, seed } });
                 let e = Exact { kind, w, h, form, open, sites: s.iter().map(|p| [p[0] / TAU, p[1] / strip.long]).collect(), bar, wall: 1.6, gap: 0.0, round: 0.6, face: 0, amount: 0.0, name: "test".into() };
                 let Ok((least, _)) = limits(&e, Kind::Foam) else { continue };

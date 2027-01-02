@@ -7,7 +7,7 @@
 //! Everything is drawn on a strip: x is the angle around the object, v goes up along its side, so that angles stay as
 //! they are in the flat drawing. The third number of a place on the strip is the depth below the outside, in mm.
 
-use crate::{earcut::earcut, flat::Net, height::{middle, unit, Quick, FRAME}, roll::profile, Mesh};
+use crate::{earcut::earcut, flat::Net, height::{middle, unit, Quick, FRAME}, roll::{profile, Form}, Mesh};
 use std::{collections::{HashMap, HashSet}, f64::consts::{FRAC_PI_2, TAU}, hash::BuildHasherDefault};
 
 pub type P2 = [f64; 2];
@@ -29,8 +29,8 @@ pub struct Exact {
     /// where it is widest
     pub w: f64,
     pub h: f64,
-    /// three numbers of the form, see `roll::profile`
-    pub form: [f64; 3],
+    /// the numbers of the side line, see `roll::profile`
+    pub form: Form,
     /// no floor
     pub open: bool,
     /// the middle of each cell: share of a full turn, share of the length of the strip
@@ -79,7 +79,7 @@ pub struct Roll {
     kind: u32,
     half: f64,
     tall: f64,
-    form: P3,
+    form: Form,
     base: f64,
     pub long: f64,
     /// heights at equal steps of the strip, and how much they grow with one step
@@ -90,7 +90,7 @@ pub struct Roll {
 impl Roll {
     /// not rolled at all
     pub(crate) fn flat(nets: Vec<Net>) -> Roll {
-        Roll { kind: 0, half: 1.0, tall: 1.0, form: [1.0; 3], base: 0.0, long: 1.0, z: vec![[0.0, 1.0], [1.0, 1.0]], nets }
+        Roll { kind: 0, half: 1.0, tall: 1.0, form: [1.0, 1.0, 0.0, 0.0, 0.0, 0.0], base: 0.0, long: 1.0, z: vec![[0.0, 1.0], [1.0, 1.0]], nets }
     }
     pub(crate) fn new(e: &Exact) -> Roll {
         // the floor is as thick as the wall

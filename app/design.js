@@ -1,6 +1,6 @@
 // A design: every setting plus the cell centres. Designs are never changed in place, so undo can keep them.
 import { outline, mapRings, regionOf, inset, pattern, scatter, follow, random, skinOf, placeSkin, toneOf, regionArea, toPoints, inside, patternAround, spreadAround, rowsAround, carryAround } from '../engine/index.js';
-import { OBJECTS, dimsOf, bodyOf, stripOf, rollOf, areaOf, isRound, isFoam } from './objects.js';
+import { OBJECTS, dimsOf, bodyOf, stripOf, rollOf, areaOf, isRound, isFoam, wideOf, recipeIn } from './objects.js';
 
 export const UNIT = { mm: { k: 1, d: 1 }, cm: { k: 10, d: 2 }, in: { k: 25.4, d: 3 } };
 export const LIM = { w: [5, 3000], h: [5, 3000], count: [2, 1000], even: [0, 10], contrast: [0, 100], gap: [0, 50], rim: [0, 100], round: [0, 100], tool: [0, 50], relax: [0, 50], seed: [1, 9999], disp: [0, 30], turb: [1, 100], colours: [0, 1e6] };
@@ -20,7 +20,7 @@ const PLACING = ['shape', 'custom', 'count', 'follow', 'skin', 'even', 'density'
 // object: 'flat', or what the cells are rolled around, see objects.js. dims: its sizes, one set for each object. wall, net, puff, small: its thickness, what its cells look like, how high, and where the cells are smaller. twin: the space behind the first net, 0 for none. First it holds a second net, and when it is deep enough foam. inside: whether that goes by itself, or what it always is
 // dense: what another size of an object does to its cells. null: the same cells, they stretch with it. A number: so many cells on a square cm, so some are added or go
 // form, bent, across: how the whole piece is bent. ramp, tone: colours from low to high, used when tone is 'climb'; 'own': those of the drawing; 'one': all bars of a net or foam in the colour of the frame. stand: only how it is shown
-export const FLAT = { look: 'raised', amounts: {}, floor: 2, lift: 0, edge: 0, high: 'level', climb: 10, mixed: 0.15, seed: 1, tilt: 'chance', form: 'flat', bent: 30, across: false, object: 'flat', dims: {}, wall: 2.4, net: 'open', inside: 'auto', puff: 3, twin: 0, small: 'even', dense: null, tone: 'own', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'], stand: false };
+export const FLAT = { look: 'raised', amounts: {}, floor: 2, lift: 0, edge: 0, high: 'level', climb: 10, mixed: 0.15, seed: 1, tilt: 'chance', form: 'flat', bent: 30, across: false, object: 'flat', made: null, dims: {}, wall: 2.4, net: 'open', inside: 'auto', puff: 3, twin: 0, small: 'even', dense: null, tone: 'own', ramp: ['#f4d58d', '#f0a868', '#d9728a', '#7d5ba6', '#34436b'], stand: false };
 export const LIM3 = { amount: [0.5, 300], floor: [0, 50], lift: [0, 100], edge: [0, 200], climb: [0, 300], mixed: [0, 1], seed: [1, 9999], bent: [0, 500], wall: [0.8, 20], puff: [0.5, 12], twin: [0, 60], dense: [1e-4, 1e4] };
 export const ONE3 = { look: ['raised', 'skyline', 'pebbles', 'facets', 'hollows'], high: ['level', 'middle', 'edge', 'inside', 'side', 'around', 'hills', 'chance'], tilt: ['chance', 'out', 'in', 'right'], form: ['flat', 'bowl', 'dome', 'arch', 'fold', 'wave'], tone: ['own', 'climb', 'one'], object: ['flat', ...Object.keys(OBJECTS)], net: ['open', 'pebbles', 'raised', 'hollows'], small: ['even', 'low', 'high'], inside: ['auto', 'net', 'double', 'foam'] };
 export const AMOUNT = { raised: 8, skyline: 4, pebbles: 8, facets: 8, hollows: 6 };
@@ -33,6 +33,7 @@ const solidCheck = (raw) => {
   for (const k in ONE3) if (ONE3[k].includes(raw[k])) s[k] = raw[k];
   for (const k of ONE3.look) { const v = num(raw.amounts?.[k], LIM3.amount); if (v !== undefined) s.amounts[k] = v; }
   for (const id in OBJECTS) for (const [k, , a, b] of OBJECTS[id].dims) { const v = num(raw.dims?.[id]?.[k], [a, b]); if (v !== undefined) (s.dims[id] ||= {})[k] = v; }
+  s.made = recipeIn(raw.made, s.object);
   for (const k of ['across', 'stand']) if (typeof raw[k] === 'boolean') s[k] = raw[k];
   if (colours(raw.ramp)) s.ramp = raw.ramp.map((c) => c.toLowerCase());
   return s;
@@ -84,7 +85,7 @@ const unwrap = (d, solid) => { const f = d.flat, n = { ...d, ...Object.fromEntri
 // another width or height of the sheet is another size of the object
 const resized = (d, { w = d.w, h = d.h }) => {
   const s = solidOf(d), id = s.object, lim = Object.fromEntries(OBJECTS[id].dims.map(([k, , a, b]) => [k, [a, b]])), to = (k, v) => Math.round(Math.min(lim[k][1], Math.max(lim[k][0], v)) * 100) / 100, old = sizesOf(s), k = w / d.w, m = { ...old };
-  if (Math.abs(k - 1) > 1e-6) { if (id === 'vase') { m.w = to('w', w / Math.PI); m.neck = Math.min(m.neck, m.w); } else for (const x of ['top', 'low', 'belly']) m[x] = to(x, old[x] * k); }
+  if (Math.abs(k - 1) > 1e-6) { if (id === 'vase') { m.w = to('w', w / Math.PI * wideOf(id, old) / bodyOf(id, old)[0]); m.neck = Math.min(m.neck, m.w); } else for (const x of ['top', 'low', 'belly']) m[x] = to(x, old[x] * k); }
   const high = (v) => sheetOf({ ...s, dims: { ...s.dims, [id]: { ...m, h: v } } }).h; if (Math.abs(high(m.h) - h) > 1e-6) { let [a, b] = lim.h; for (let i = 0; i < 24; i++) { const c = (a + b) / 2; if (high(c) < h) a = c; else b = c; } m.h = to('h', a); }
   return { ...s, dims: { ...s.dims, [id]: m } };
 };

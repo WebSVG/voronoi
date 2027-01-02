@@ -10,10 +10,11 @@
 //! a third number: the tangent of a quarter of the turn on the way to the next point, or 0 for a line. For 9 and 10 the largest
 //! error in mm stands in the place of how fine.
 //!
-//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file, 7 exact shape, 8 exact STL file), kind, its three numbers, w, height,
+//! A net around an object has another job, see `roll.rs`: what (3 shape, 4 STL file, 5 STEP file, 7 exact shape, 8 exact STL file), kind, the six numbers of its side line, w, height,
 //! no floor, bar, wall, surface, amount, round, largest error,
 //! the depth behind the first net or 0, what to make of it (0 as it fits, 1 one net, 2 two nets, 3 foam), then 0, how many, how even, small, seed,
 //! or 1 and the places of the cells, as rings with one ring.
+//! Then what it looks like from above, see `outline.rs`: kind, how many, strength, twist. Only a round object can be a STEP file.
 //!
 //! Kind 3 is a ball of foam, see `foam.rs`: its first number is the thickness of the skin, w its width, and height, wall and
 //! surface do nothing.
@@ -31,6 +32,7 @@
 use crate::exact::{self, Exact};
 use crate::{flat, foam::{self, Kind}};
 use crate::height::{build, Bend, Cell, Design, Highest, Look, Tilt};
+use crate::outline::{Outline, Shape};
 use crate::roll::{self, Cells};
 use crate::Mesh;
 
@@ -98,7 +100,7 @@ fn work(job: &[u8]) -> Result<Vec<u8>, String> {
 }
 fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let kind = i.num()? as u32;
-    let form = [i.num()?.clamp(0.02, 5.0), i.num()?.clamp(0.02, 5.0), i.num()?.clamp(-2.0, 2.0)];
+    let form = [i.num()?.clamp(0.02, 5.0), i.num()?.clamp(0.02, 5.0), i.num()?.clamp(-2.0, 2.0), i.num()?.clamp(-1.0, 5.0), i.num()?.clamp(0.0, 50.0), i.num()?.clamp(0.0, 1.0)];
     let (w, tall, open, bar, wall) = (i.num()?.clamp(5.0, 3000.0), i.num()?.clamp(2.0, 3000.0), i.num()? > 0.0, i.num()?.max(0.2), i.num()?.max(0.2));
     let (face, amount, round, error) = (i.num()? as u32, i.num()?, i.num()?.clamp(0.0, 1.0), i.num()?.max(1e-3));
     let gap = i.num()?.clamp(0.0, 100.0);
@@ -108,6 +110,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     } else {
         Cells::Free { n: i.num()?.clamp(3.0, 2000.0) as usize, even: i.num()?.clamp(0.0, 20.0) as usize, small: i.num()?.clamp(-1.0, 1.0), seed: i.num()? as u32 }
     };
+    let above = Shape { kind: i.num()? as u32, n: i.num()?.round().clamp(2.0, 60.0), strength: i.num()?.clamp(0.0, 1.0), twist: i.num()?.clamp(-20.0, 20.0) };
     if kind == 3 {
         let (n, even, seed) = match &cells {
             Cells::Free { n, even, seed, .. } => (*n, *even, *seed),
@@ -117,6 +120,17 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
         let solid = foam::ball(&foam::Ball { r: w / 2.0, sites, bar, skin: form[0], round, name: "voronoi".into() })?;
         return if what == 5 { Ok(step(&solid)) } else { answer(&solid.mesh(error).0, what == 4 || what == 8, what > 5) };
     }
+    let line = (!above.is_round()).then(|| Outline::new(above));
+    if line.is_some() && what == 5 {
+        return Err("Only a round object has formulas for STEP so far. Save 3MF or STL, or choose Round under From above".into());
+    }
+    let rad = |z: f64| w / 2.0 * roll::profile(kind, z / tall, form);
+    let bent = |m: Mesh| match &line { Some(l) => l.bend(&m, error, tall, &rad), None => m };
+    // how deep a wall can be that isn't round: its depth is measured at a right angle to the side
+    let cap = line.as_ref().map_or(f64::MAX, |l| (0..200).map(|k| {
+        let (a, b) = (rad(tall * k as f64 / 200.0), rad(tall * (k + 1) as f64 / 200.0));
+        a.min(b) * l.most / ((b - a) * 200.0 / tall).hypot(1.0)
+    }).fold(f64::MAX, f64::min));
     let job = roll::Job { kind, form, w, tall, open, bar, wall, face, amount, round, error, cells };
     if face != 0 && gap > 0.0 {
         return Err("Only an open net can be a double net".into());
@@ -124,7 +138,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let stl = what == 4 || what == 8;
     // the inside of a closed wall is only as exact as asked for in `exact.rs`
     if what != 5 && face != 0 && what < 5 {
-        return answer(&roll::build(&job)?.0, stl, false);
+        return answer(&bent(roll::build(&job)?.0), stl, false);
     }
     // the same cells as on the screen, now as faces and edges
     let (_, strip, s) = roll::rolled(&job);
@@ -132,15 +146,15 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
     let e = Exact { kind, w, h: tall, form, open, sites, bar, wall, gap: 0.0, round, face, amount, name: "voronoi".into() };
     if face != 0 {
         let solid = exact::solid(&e)?;
-        return if what == 5 { Ok(step(&solid)) } else { answer(&solid.mesh(error).0, stl, what > 5) };
+        return if what == 5 { Ok(step(&solid)) } else { answer(&bent(solid.mesh(error).0), stl, what > 5) };
     }
     // one net, two nets or foam. One net alone is quicker in `roll.rs`, and as exact
-    let most = foam::deepest(&e) - 2.0 * wall;
+    let most = foam::deepest(&e).min(cap) - 2.0 * wall;
     // how much of the whole thickness is behind the first net: one net only gets thicker, the others have a second one
     let first = |k: Kind| if k == Kind::Net { wall } else { 2.0 * wall };
-    let spans = [Kind::Net, Kind::Double, Kind::Foam].map(|k| foam::limits(&e, k).ok().filter(|l| l.0 <= l.1).map(|l| (l.0 - first(k), l.1 - first(k))));
+    let spans = [Kind::Net, Kind::Double, Kind::Foam].map(|k| foam::limits(&e, k).ok().map(|l| (l.0, l.1.min(cap))).filter(|l| l.0 <= l.1).map(|l| (l.0 - first(k), l.1 - first(k))));
     let want = want.filter(|&k| spans[k as usize].is_some());
-    let depth = want.map_or(2.0 * wall + gap.min(most), |k| first(k) + gap);
+    let depth = want.map_or(2.0 * wall + gap.min(most), |k| first(k) + gap.min(spans[k as usize].unwrap().1));
     let (shape, became) = if gap == 0.0 && what != 5 && matches!(want, None | Some(Kind::Net)) {
         (roll::build(&job)?.0, Kind::Net)
     } else {
@@ -150,7 +164,7 @@ fn object(i: &mut In, what: u32) -> Result<Vec<u8>, String> {
         }
         (solid.mesh(error).0, became)
     };
-    let mut o = answer(&shape, stl, what > 5)?;
+    let mut o = answer(&bent(shape), stl, what > 5)?;
     if !stl {
         o.extend((became as u32).to_le_bytes());
         let spans = spans.iter().flat_map(|s| s.map_or([f64::NAN; 2], |s| [s.0, s.1]));

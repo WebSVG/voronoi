@@ -1,27 +1,67 @@
 // Objects that the cells can be rolled around, kept as formulas. Their sizes are in mm and can all be changed.
 // dims: id, name, from, to, first value, unit when it is not mm, step when it is not 1. The same outline as `profile` in core/src/roll.rs
-const tall = (a, b, v) => ['h', 'Height', a, b, v];
+// dims of the side line stand first, those of what it looks like from above last. Their names are kept in designs, so a name never gets another meaning
+const tall = (a, b, v) => ['h', 'Height', a, b, v], RINGS = [['rings', 'Rings', 0, 20, 0, '', 1], ['out', 'How far rings stand out', 0, 15, 3, '', 0.5]];
+/** from above: the kind, how many corners, waves or petals, how strong, and how far it turns from the foot to the top */
+export const ABOVE = ['Round', 'Oval', 'Corners', 'Waves', 'Petals'], FROM_ABOVE = [['above', 'From above', 0, ABOVE.length - 1, 0, ''], ['many', 'How many', 3, 24, 6, ''], ['strong', 'How strong', 0, 100, 100, '%', 5], ['twist', 'Twist', -360, 360, 0, '°', 5]];
+const turned = (open) => ({ kind: 0, open, dims: [tall(25, 300, 100), ['top', 'Top', 20, 240, open ? 60 : 112], ['low', 'Bottom', 20, 240, open ? 120 : 80], ['belly', 'Belly', -40, 60, 0], ['curve', 'Curve', -100, 100, 0, '%', 5], ...RINGS, ...FROM_ABOVE] });
+/** What can be built: a formula with its sizes. It takes code to add one, here and in core/src. What people choose are the recipes in recipes.js, which are only data */
 export const OBJECTS = {
-  vase: { t: 'Vase', kind: 1, open: false, dims: [tall(60, 240, 124), ['w', 'Widest', 40, 180, 84], ['at', 'Widest at', 20, 75, 34, '%'], ['neck', 'Neck', 16, 120, 30]] },
-  lamp: { t: 'Lamp shade', kind: 0, open: true, dims: [tall(50, 240, 100), ['top', 'Top', 30, 200, 60], ['low', 'Bottom', 40, 240, 120], ['belly', 'Belly', -20, 60, 0]] },
+  vase: { kind: 1, open: false, dims: [tall(60, 240, 124), ['w', 'Widest', 40, 180, 84], ['at', 'Widest at', 20, 75, 34, '%'], ['neck', 'Neck', 16, 120, 30], ['foot', 'Foot', 25, 100, 72, '%'], ['flare', 'Rim opens', 0, 200, 0, '%', 5], ...FROM_ABOVE] },
+  lamp: turned(true), pot: turned(false),
   // cells in space instead of around it, see core/src/foam.rs. bars, cells: what it can have
-  ball: { t: 'Foam ball', kind: 3, foam: true, open: true, bars: [1.2, 5], cells: [12, 250], dims: [['w', 'Width', 40, 160, 70], ['skin', 'Skin', 1.2, 4, 1.4, '', 0.1]] }
+  ball: { kind: 3, foam: true, open: true, bars: [1.2, 5], cells: [12, 250], dims: [['w', 'Width', 40, 160, 70], ['skin', 'Skin', 1.2, 4, 1.4, '', 0.1]] }
 };
+/** What people look for. of: what builds it. say: what it is for. start: the wall it starts with. note: what to know before using it. The first group of an object also names designs without a recipe */
+export const GROUPS = {
+  vase: { t: 'Vase', of: 'vase', icon: 'M17 2H27Q26 8 32 13Q35 20 28 28H16Q9 20 12 13Q18 8 17 2Z', say: 'A closed floor and a neck.' },
+  lamp: { t: 'Lamp shade', of: 'lamp', icon: 'M16 4H28L38 26H6Z', say: 'Open at both ends.' },
+  hang: { t: 'Hanging lamp', of: 'lamp', icon: 'M21 1H23V6Q36 8 38 26H6Q8 8 21 6Z', say: 'Open above for the cable and below for the light.' },
+  candle: { t: 'Candle cover', of: 'lamp', icon: 'M12 9H32V28H12ZM22 1Q26 5 22 8Q18 5 22 1Z', say: 'Stands around an LED candle or an LED tea light.', start: { small: 'low' }, note: 'Only for LED candles. A real flame can melt or burn plastic.' },
+  pot: { t: 'Plant pot', of: 'pot', icon: 'M8 5H36V10H34L31 27H13L10 10H8Z', say: 'A closed wall and a floor.', start: { net: 'raised', wall: 2, puff: 1.5 }, note: 'The wall and the floor are closed. Print them thick enough if water has to stay inside, or put a smaller pot into it.' },
+  bowl: { t: 'Bowl', of: 'pot', icon: 'M4 9H40Q38 25 27 26H17Q6 25 4 9Z', say: 'A floor and a wide opening.', start: { small: 'low' } },
+  cup: { t: 'Pen cup', of: 'pot', icon: 'M13 11H31V28H13ZM16 2H19V9H16ZM24 4H27V9H24Z', say: 'For pens, brushes and tools.', start: { net: 'raised', wall: 1.6, puff: 1.2 } },
+  roller: { t: 'Massage roller', of: 'lamp', icon: 'M6 9H38Q42 9 42 15Q42 21 38 21H6Q2 21 2 15Q2 9 6 9ZM10 5H14V9H10ZM20 5H24V9H20ZM30 5H34V9H30ZM10 21H14V25H10ZM20 21H24V25H20ZM30 21H34V25H30Z', say: 'Every cell is a bump for the feet.', start: { net: 'pebbles', wall: 3, puff: 3.5 }, note: 'An experiment: nobody has tried yet how much weight it carries. Print it with a thick wall.' },
+  ball: { t: 'Foam ball', of: 'ball', icon: 'M22 2A13 13 0 1 1 21.9 2ZM17 6A4 4 0 1 0 17.1 6ZM27 7A3.2 3.2 0 1 0 27.1 7ZM15 16A3.4 3.4 0 1 0 15.1 16ZM26 15A4.4 4.4 0 1 0 26.1 15Z', say: 'Cells in space.' }
+};
+/** made: the recipe of a design, as 'group/name'. It only counts on the object that it is for */
+export const recipeIn = (v, object) => typeof v === 'string' && /^[a-z]{1,20}\/[a-z0-9-]{1,40}$/.test(v) && GROUPS[v.split('/')[0]]?.of === object ? v : null;
+/** the group of a design: 'vase', 'bowl' */
+export const groupOf = (s) => recipeIn(s.made, s.object)?.split('/')[0] || Object.keys(GROUPS).find((k) => GROUPS[k].of === s.object) || 'flat';
 /** the cells fill this design instead of going around it */
 export const isFoam = (id) => !!OBJECTS[id]?.foam;
 export const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 export const dimsOf = (id) => Object.fromEntries(OBJECTS[id].dims.map(([k, , , , v]) => [k, v]));
-/** width, height and the three numbers of the outline */
-export const bodyOf = (id, m) => {
-  if (id === 'ball') return [m.w, m.w, [m.skin, 0, 0]];
-  if (id === 'vase') { const w = Math.max(m.w, m.neck); return [w, m.h, [0.72, Math.max(0.12, m.neck / w), m.at / 100]]; }
-  const f = (t) => m.low + (m.top - m.low) * t + m.belly * 8 * t * (1 - t), w = Math.max(...Array.from({ length: 41 }, (_, i) => f(i / 40))); return [w, m.h, [m.low / w, m.top / w, 2 * m.belly / w]];
+/** What an object that isn't round looks like from above, as in core/src/outline.rs. far: how far its edge is from the middle in a direction, as a part of the radius of the round object with an edge as long. cross: how far it reaches to the right and to the left at a height from 0 to 1, as the same part. null: it is round */
+let seen = null;
+export const aboveOf = (m) => {
+  if (!m?.above || !m.strong) return null; const key = [m.above, m.many, m.strong, m.twist].join(); if (seen?.key === key) return seen;
+  const s = m.strong / 100, n = m.many, N = 720, T = 2 * Math.PI, raw = [null, (a) => 1 / Math.hypot(Math.cos(a), Math.sin(a) / (1 + s)), (a) => { let q = 0; for (let k = 0; k < n; k++) q += Math.max(0, Math.cos(a - k * T / n)) ** 16; return 1 + s * (q ** (-1 / 16) - 1); }, (a) => 1 + s * Math.min(0.25, 1.2 / n) * Math.cos(n * a), (a) => 1 + s * Math.min(0.4, 2 / n) * Math.sqrt(Math.cos(n * a / 2) ** 2 + 0.006)][m.above];
+  const l = Array.from({ length: N }, (_, i) => raw(i / N * T)), at = (i) => [l[i % N] * Math.cos(i / N * T), l[i % N] * Math.sin(i / N * T)]; let long = 0; for (let i = 0; i < N; i++) { const a = at(i), b = at(i + 1); long += Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  const k = T / long, far = (a) => raw(a + T / 4) * k, turn = (m.twist || 0) * Math.PI / 180;
+  // wide: from one side to the other, least: where it is nearest to the middle
+  return seen = { key, far, turn, wide: 2 * k * Math.max(...Array.from({ length: N }, (_, i) => Math.abs(at(i)[1]))), least: k * Math.min(...l), cross: (t) => [far(-turn * t), far(Math.PI - turn * t)], job: [m.above, n, s, turn] };
 };
-export const radius = (kind, t, [a, b, c]) => { const s = (x) => x * x * (3 - 2 * x); return kind === 1 ? (t < c ? a + (1 - a) * s(t / c) : 1 + (b - 1) * s((t - c) / (1 - c))) : a + (b - a) * t + c * 4 * t * (1 - t); };
-/** the largest space in mm of space behind the first net, up to a hole of 4 mm in the middle */
-export const deepest = (id, [w, h, form], wall) => { const { kind } = OBJECTS[id], r = (t) => w / 2 * radius(kind, t, form); let most = Infinity; for (let i = 0; i < 200; i++) { const a = r(i / 200), b = r((i + 1) / 200); most = Math.min(most, (Math.min(a, b) - 2) / Math.hypot(1, (b - a) * 200 / h)); } return Math.floor((most - 2 * wall) * 10) / 10; };
+/** Width, height and the six numbers of the side line. The width is that of the round object with the same way around, so that the cells keep their size */
+export const bodyOf = (id, m) => {
+  if (id === 'ball') return [m.w, m.w, [m.skin, 0, 0, 0, 0, 0]];
+  const q = 2 / (aboveOf(m)?.wide || 2), { kind } = OBJECTS[id];
+  if (kind === 1) { const w = Math.max(m.w, m.neck), f = (m.flare || 0) / 100, neck = Math.max(0.12, m.neck / w); return [w * q, m.h, [(m.foot ?? 72) / 100, neck, m.at / 100, Math.min(1.2, neck * (1 + f)), f ? 1 - 0.25 * Math.min(1, f / 0.3) : 0, 0]]; }
+  // a waist is never thinner than 12 mm
+  const plain = [m.low / 2, m.top / 2, 0, (m.curve || 0) / 100], belly = m.belly < 0 ? Math.max(m.belly, ...Array.from({ length: 39 }, (_, i, t = (i + 1) / 40) => (6 - line(0, t, plain)) / (4 * t * (1 - t)))) : m.belly;
+  const form = (w) => [m.low / w, m.top / w, 2 * belly / w, (m.curve || 0) / 100, m.rings || 0, m.rings ? 2 * m.out / w : 0], one = form(2), w = Math.max(...Array.from({ length: m.rings ? 401 : 41 }, (_, i, n = m.rings ? 400 : 40) => 2 * line(0, i / n, one))); return [w * q, m.h, form(w)];
+};
+const line = (kind, t, [a, b, c, d = 0, e = 0, f = 0]) => {
+  const s = (x) => x * x * (3 - 2 * x); if (kind === 1) return t < c ? a + (1 - a) * s(t / c) : !e ? 1 + (b - 1) * s((t - c) / (1 - c)) : t < e ? 1 + (b - 1) * s((t - c) / (e - c)) : b + (d - b) * ((t - e) / (1 - e)) ** 2;
+  const g = !d ? t : d > 0 ? (1 - d) * t + d * (1 - (1 - t) ** 3) : (1 + d) * t - d * t ** 3, r = a + (b - a) * g + c * 4 * t * (1 - t); return f ? r + f * Math.sin(Math.PI * e * t) ** 2 : r;
+};
+export const radius = line;
+/** how wide it is from one side to the other, in mm */
+export const wideOf = (id, m) => bodyOf(id, m)[0] * (aboveOf(m)?.wide || 2) / 2;
+/** the largest space in mm of space behind the first net, up to a hole of 4 mm in the middle. above: see aboveOf */
+export const deepest = (id, [w, h, form], wall, above = null) => { const { kind } = OBJECTS[id], r = (t) => w / 2 * radius(kind, t, form); let most = Infinity; for (let i = 0; i < 200; i++) { const a = r(i / 200), b = r((i + 1) / 200), lean = Math.hypot(1, (b - a) * 200 / h); most = Math.min(most, (Math.min(a, b) - 2) / lean, above ? Math.min(a, b) * above.least * 0.8 / lean : Infinity); } return Math.floor((most - 2 * wall) * 10) / 10; };
 /** the vase, the lamp shade */
-export const nameOf = (id) => OBJECTS[id].t.toLowerCase();
+export const nameOf = (s) => GROUPS[groupOf(s)].t.toLowerCase();
 /** cells go around it, so 2D shows it laid flat */
 export const isRound = (id) => !!OBJECTS[id] && !isFoam(id);
 /** the strip that goes once around, as `Roll` in core/src/roll.rs: long, its height in radians, and for each place on it the radius r and the height z, in mm */

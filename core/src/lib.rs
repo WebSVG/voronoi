@@ -9,6 +9,7 @@ pub mod flat;
 pub mod foam;
 pub mod height;
 pub mod job;
+pub mod outline;
 pub mod roll;
 pub mod step;
 #[cfg(target_arch = "wasm32")]
