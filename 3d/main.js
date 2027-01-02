@@ -77,9 +77,9 @@ const depthSays = () => {
   const t = depth(), most = room(d), auto = s.inside === 'auto', l = span(), now = deep?.became;
   if (auto && most < 1) return 'There is no room behind the net. Make the narrowest place wider or the wall thinner.';
   const is = now === 'foam' ? `Foam. Open cells fill the wall, which is ${mm(t + 2 * s.wall)} mm thick.` : now === 'double' ? `Two nets, ${mm(t)} mm apart.` : t && !auto ? `One net, ${mm(t + s.wall)} mm thick.` : 'One net.';
-  if (!auto && deep && !l) return `${INSIDE[s.inside]} does not fit here${s.inside === 'foam' ? '. It needs at least 12 cells, thin bars and a wide object' : ': the object is too narrow'}. Until it fits, you get what Auto makes.`;
-  if (!auto) return is + (l && t <= l[0] && l[0] > 0 ? ` It cannot be less deep: ${s.inside === 'foam' ? 'the cells would close' : 'the nets would touch'}.` : l && t > l[1] - 0.5 ? ' It cannot be deeper: the object is too narrow.' : '');
-  const at = deep?.foamAt; return is + (!t ? ' From 1 mm on a second one comes behind it.' : '') + (now === 'foam' || !at ? '' : at <= most ? ` Foam begins at ${up(at)} mm.` : ` Foam by itself needs ${up(at)} mm, and there is room for ${mm(most)}.`);
+  if (!auto && deep && !l) return `${INSIDE[s.inside]} does not fit here${s.inside === 'foam' ? '. It needs a depth where whole cells fit. Try more cells, thinner bars or a wider object' : ': the object is too narrow'}. Until it fits, you get what Auto makes.`;
+  if (!auto) return is + (l && t <= l[0] && l[0] > 0 ? ` It cannot be less deep: ${s.inside === 'foam' ? 'no whole cell would fit' : 'the nets would touch'}.` : l && t > l[1] - 0.5 ? ' It cannot be deeper: the object is too narrow.' : '');
+  const at = deep?.foamAt; return is + (!t ? ' From 1 mm on a second one comes behind it.' : '') + (now === 'foam' || !at ? '' : at <= most ? ` Foam begins at ${up(at)} mm.` : ` Foam needs ${up(at)} mm for whole cells, and there is room for ${mm(most)}. With more cells it needs less.`);
 };
 // A setting that does nothing with the other parts rests: it is grey, keeps its value and comes back with them.
 const sync = () => {

@@ -40,8 +40,11 @@ test('depth leads from one net over two nets to foam, closed all the way, and th
     assert.deepEqual([...new Set(seen)], ['net', 'double', 'foam']); step(d(12)); }
 });
 test('one net, two nets or foam at any depth that fits, and Auto when the choice does not fit', () => {
-  const own = (object, more, cells = {}) => on(edit(base, { count: 120, gap: 1.6, ...cells }), { object, wall: 1.6, ...more }), get = (d) => unpack(core(pack(d, 'shape', 0.2)));
+  const own = (object, more, cells = {}) => on(edit(base, { count: 200, gap: 1.6, ...cells }), { object, wall: 1.6, dims: { vase: { neck: 60, w: 110 } }, ...more }), get = (d) => unpack(core(pack(d, 'shape', 0.2)));
   for (const object of ['vase', 'lamp']) { const first = get(own(object, {})), { spans } = first; assert.equal(first.became, 'net');
     for (const inside of ['net', 'double', 'foam']) { const [lo, hi] = spans[inside]; assert.ok(hi > lo); for (const twin of [0, lo, (lo + hi) / 2, hi, 60]) { const m = get(own(object, { inside, twin })), what = [object, inside, twin].join(' '); assert.equal(m.became, inside, what); assert.equal(m.open, 0, what); size(m).forEach((v, i) => near(v, size(first)[i], 0.01, what)); } step(own(object, { inside, twin: (lo + hi) / 2 })); } }
   const few = get(own('lamp', { inside: 'foam', twin: 5 }, { count: 8 })); assert.equal(few.spans.foam, null); assert.equal(few.became, 'double');
+  // designs from before foam needed whole cells: they still open. Foam gets as deep as the first whole cell, or it is two nets where that does not fit
+  const old = get(own('lamp', { inside: 'foam', twin: 5 })), at = get(own('lamp', { inside: 'foam', twin: old.spans.foam[0] })); assert.equal(old.became, 'foam'); near(old.foamAt, old.spans.foam[0], 0.01); near(volume(old), volume(at), 0.01);
+  const slim = get(own('vase', { inside: 'foam', twin: 5, dims: {} })); assert.equal(slim.spans.foam, null); assert.equal(slim.became, 'double'); assert.equal(slim.open, 0);
 });

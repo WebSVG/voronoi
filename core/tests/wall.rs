@@ -41,15 +41,7 @@ fn kinds(only: usize) {
                     Ok(l) => l,
                     Err(m) => { *told.entry(format!("{want:?}: {m}")).or_default() += 1; continue }
                 };
-                let mut before = (0.0, 0.0);
-                // both sides of the depth where foam stops being pressed together
-                let full = starts(&e) * 1.2;
-                let mut depths = [least, least * 0.8 + most * 0.2, (least + most) / 2.0, full - 1e-3, full + 1e-3, most];
-                depths.sort_by(f64::total_cmp);
-                for depth in depths {
-                    if depth > most || depth < least {
-                        continue;
-                    }
+                for depth in [least, least * 0.8 + most * 0.2, (least + most) / 2.0, most] {
                     let what = format!("{name}, {cells} cells, bar {bar}, wall {wall}, round {round}, {want:?}, depth {depth:.2} of {least:.1} to {most:.1}");
                     n += 1;
                     let (s, got) = match deep(&e, depth, 1, Some(want)) {
@@ -58,11 +50,9 @@ fn kinds(only: usize) {
                     };
                     let (m, f) = s.mesh(0.15);
                     let v = volume(&m);
-                    let jump = want == Kind::Foam && depth - before.0 < 0.01 && (v / before.1 - 1.0).abs() > 0.02;
-                    if m.open_edges() > 0 || v <= 0.0 || f.error > 0.15 || got != want || jump {
-                        bad.push(format!("{what}: {got:?}, {} open edges, {v:.0} mm3 after {:.0}, error {:.3}", m.open_edges(), before.1, f.error));
+                    if m.open_edges() > 0 || v <= 0.0 || f.error > 0.15 || got != want || (want == Kind::Foam && depth < starts(&e)) {
+                        bad.push(format!("{what}: {got:?}, {} open edges, {v:.0} mm3, error {:.3}", m.open_edges(), f.error));
                     }
-                    before = (depth, v);
                 }
             }
         }
@@ -165,7 +155,7 @@ fn ring_kinds() {
 fn nothing_overlaps() {
     let mut a = 77u32;
     let mut next = || { a ^= a << 13; a ^= a >> 17; a ^= a << 5; a as f64 / 4294967296.0 };
-    for (shape, count, depth, want) in [(0, 150, 10.0f64, None), (0, 250, 14.0, None), (2, 100, 12.0, None), (3, 60, 20.0, None), (6, 60, 9.0, None), (0, 60, 0.0, Some(Kind::Foam)), (2, 150, 0.0, Some(Kind::Foam)), (0, 100, 12.0, Some(Kind::Net))] {
+    for (shape, count, depth, want) in [(0, 150, 10.0f64, None), (0, 250, 14.0, None), (2, 100, 12.0, None), (3, 60, 20.0, None), (6, 60, 9.0, None), (4, 200, 0.0, Some(Kind::Foam)), (4, 100, 30.0, Some(Kind::Foam)), (2, 150, 0.0, Some(Kind::Foam)), (0, 100, 12.0, Some(Kind::Net))] {
         let (_, kind, w, h, form, open) = SHAPES[shape];
         let r = w / 2.0;
         let e = Exact { kind, w, h, form, open, sites: sites(count, 5), bar: 2.0, wall: 1.4, gap: 0.0, round: 0.5, face: 0, amount: 0.0, name: "test".into() };
