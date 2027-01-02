@@ -152,7 +152,7 @@ impl Body {
     /// less than 0 inside
     pub fn outside(&self, p: P3) -> f64 {
         let d = -soft(-self.join(p, |_| true), p[2], FOOT);
-        if self.disk[1] > 0.0 { soft(d, self.plate(p), 1.0).max(-p[2]) } else { d }
+        if self.disk[1] > 0.0 { soft(d, self.plate(p), (1.5 * p[2]).clamp(0.01, 1.0)) } else { d }
     }
     /// the disk, with a small round edge
     fn plate(&self, p: P3) -> f64 {
@@ -191,17 +191,22 @@ fn near_to(f: &dyn Fn(P3) -> f64, mut p: P3, most: f64, times: usize) -> P3 {
 
 struct Skin { p: Vec<P3>, n: Vec<P3>, t: Vec<[usize; 3]> }
 /// surface nets, then each point moves onto the formula
-fn skin(f: &dyn Fn(P3) -> f64, lo: P3, hi: P3, h: f64) -> Skin {
+/// low: up to this height the grid has thin layers, for a thin disk
+fn skin(f: &dyn Fn(P3) -> f64, lo: P3, hi: P3, h: f64, low: f64) -> Skin {
     const B: usize = 4;
     // the middle plane lies between two points, so that both sides stay the same
     let n = [0, 1, 2].map(|i| ((hi[i] - lo[i]) / h / B as f64).ceil() as usize * B + 1);
     let lo = [lo[0], -((n[1] - 1) as f64) * h / 2.0, lo[2]];
+    let thin = (low / 3.0).min(h);
+    let mut zs = vec![if low > 0.0 { -2.3 * thin } else { lo[2] }];
+    while *zs.last().unwrap() < hi[2] || zs.len() % B != 1 { let z = zs[zs.len() - 1]; zs.push(z + if low > 0.0 && z < low + thin { thin } else { h }); }
+    let n = [n[0], n[1], zs.len()];
     let at = |i: usize, j: usize, k: usize| i + n[0] * (j + n[1] * k);
-    let place = |i: usize, j: usize, k: usize| [lo[0] + i as f64 * h, lo[1] + j as f64 * h, lo[2] + k as f64 * h];
+    let place = |i: usize, j: usize, k: usize| [lo[0] + i as f64 * h, lo[1] + j as f64 * h, zs[k]];
     let mut v = vec![0f32; n[0] * n[1] * n[2]];
     let far = h * B as f64 * 0.87 * 1.6 + 2.0;
     for k in (0..n[2]).step_by(B) { for j in (0..n[1]).step_by(B) { for i in (0..n[0]).step_by(B) {
-        let d = f([place(i, j, k), [h * 1.5; 3]].into_iter().fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]));
+        let d = f({ let p = place(i, j, k); [p[0] + h * 1.5, p[1] + h * 1.5, zs[(k + 1).min(n[2] - 1)]] });
         for c in k..(k + B).min(n[2]) { for b in j..(j + B).min(n[1]) { for a in i..(i + B).min(n[0]) {
             let edge = a == 0 || b == 0 || c == 0 || a == n[0] - 1 || b == n[1] - 1 || c == n[2] - 1;
             v[at(a, b, c)] = if edge { 1.0 } else if d.abs() > far { d as f32 } else { f(place(a, b, c)) as f32 };
@@ -224,7 +229,7 @@ fn skin(f: &dyn Fn(P3) -> f64, lo: P3, hi: P3, h: f64) -> Skin {
             }
         }}
         id[o] = p.len() as u32;
-        p.push([lo[0] + (i as f64 + s[0] / l) * h, lo[1] + (j as f64 + s[1] / l) * h, lo[2] + (k as f64 + s[2] / l) * h]);
+        p.push([lo[0] + (i as f64 + s[0] / l) * h, lo[1] + (j as f64 + s[1] / l) * h, zs[k] + s[2] / l * (zs[k + 1] - zs[k])]);
     }}}
     let (dx, dy, dz) = (1, n[0], n[0] * n[1]);
     for k in 1..n[2] - 1 { for j in 1..n[1] - 1 { for i in 1..n[0] - 1 {
@@ -455,7 +460,8 @@ fn make(mut b: Body) -> Result<Made, String> {
     let side_to = hi[1].max(-lo[1]);
     let h = b.step.max((hi[0] - lo[0]).max(side_to * 2.0).max(hi[2]) / 260.0);
     (lo, hi) = ([lo[0] - 2.0 * h - 2.0, -side_to - 2.0 * h - 2.0, -2.0 * h], [hi[0] + 2.0 * h + 2.0, side_to + 2.0 * h + 2.0, hi[2] + 2.0 * h + 2.0]);
-    let shell = skin(&|p| b.outside(p), lo, hi, h);
+    let low = if b.disk[1] > 0.0 { b.disk[2] } else { 0.0 };
+    let shell = skin(&|p| b.outside(p), lo, hi, h, low);
     if b.cell < 0.0 { b.cell = width(&b, &shell, -b.cell); }
     let b = &b;
     let (out, inn) = (|p: P3| b.outside(p), |p: P3| b.inside(p));
@@ -466,7 +472,7 @@ fn make(mut b: Body) -> Result<Made, String> {
     let (mut hollow, mut s, mut shut) = (none, Seeds { at: vec![], last: vec![], through: vec![] }, vec![]);
     if b.open > 0.0 {
         s = seeds(b, &shell);
-        if b.parts.iter().any(|p| p.hollow) { hollow = skin(&inn, lo, hi, h); }
+        if b.parts.iter().any(|p| p.hollow) { hollow = skin(&inn, lo, hi, h, 0.0); }
     }
     let count = s.at.len();
     // the neighbours of each cell

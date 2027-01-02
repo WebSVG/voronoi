@@ -14,7 +14,7 @@ const egg = (name, c, r, soft, o = {}) => part(name, { c, r, u: norm(o.u || [1, 
 const line = (name, l, soft, o) => part(name, { l }, soft, o);
 // a smooth curve through points [x, y, z, radius], always with 13 points
 const curve = (P) => { const g = (i) => P[min(P.length - 1, max(0, i))]; return Array.from({ length: 13 }, (_, q) => { const s = q / 12 * (P.length - 1), i = min(P.length - 2, Math.floor(s)), t = s - i, [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)]; return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)).map((v, k) => k === 3 ? max(.3, v) : v); }); };
-const CALM = { last: .8 }, EAR = { last: .85, at: 'head' }, HOT = { last: 2, ink: 1, at: 'head' };
+const CALM = { last: .8 }, EAR = { last: .85, at: 'head' }, HOT = { last: 2, ink: 1, at: 'head' }, FOOT = { last: 2, ink: 1 };
 
 // --- four legs: one list of numbers for all of them
 export const KEYS = ['leg', 'legR', 'len', 'front', 'rear', 'neck', 'lean', 'head', 'nose', 'noseR', 'drop', 'earW', 'earH', 'earT', 'earOut', 'earUp', 'tail', 'tailR', 'tailUp', 'trunk', 'horn'];
@@ -27,7 +27,7 @@ const four = (v) => (s) => {
   const t0 = [-X - R * .72, 0, z + R * .35], T = p.tail, u = p.tailUp;
   const parts = [
     line('body', curve([[-X, 0, z + (R - F) * .1, R], [X, 0, z, F]]), 1),
-    ...[['front', X * .92, F], ['back', -X * 1.02, R]].map(([name, x, r]) => line(name, [[x, r * .5, z - r * .2, p.legR * 1.2], [x, r * .58, p.legR * .35, p.legR]], 9, CALM)),
+    ...[['front', X * 1.12, F], ['back', -X * 1.02, R]].map(([name, x, r]) => line(name, [[x, r * .5, z - r * .2, p.legR * 1.2], [x, r * .58, p.legR * .35, p.legR]], 9, CALM)),
     line('neck', [[...n0, mix(F * .8, H * .7, .35)], [...n1, H * .62]], 12),
     egg('head', h, [H, H * .96, H * .94], 9, { at: 'head' }),
     line('nose', [[h[0] + H * .35, 0, h[2] - H * .15, N * 1.15], [...tip, N * .85]], 8, { last: .9, at: 'head' }),
@@ -56,6 +56,19 @@ const whale = (s) => { const r = s.round, H = 21 * r, z = 17; return { // it lie
   eye: [[20, 0, z], norm([.62, .8, .02]), 2.4, 7, 3], face: [[34, 0, z], 15], foot: 9, // rows of long cells along the throat, like its folds
   aims: Array.from({ length: 20 }, (_, k) => { const i = k / 4 | 0, j = k % 4; return [[26 - i * 11, 0, z], [(i ? 0 : .35) + (j & 1 ? .12 : 0), cos(.25 - j * .4), sin(.25 - j * .4) - .1]]; }) }; };
 
+const owl = (s) => { const r = s.round, H = 19 * s.head, h = [3, 0, 46 + H * .55]; return {
+  parts: [line('body', curve([[-4, 0, 18 * r - 4, 18 * r], [-2, 0, 30, 21 * r], [1, 0, 46, 18.5 * r]]), 1), egg('head', h, [H * .94, H * 1.08, H * .9], 12, { at: 'head' }), line('tuft', [[h[0], H * .62, h[2] + H * .55, 4.6], [h[0] + 1, H * .88, h[2] + H * .55 + 11 * s.ears, 1.5]], 6, { last: 2, at: 'head' }), line('beak', [[h[0] + H * .88, 0, h[2] - 1, 3], [h[0] + H * 1.16, 0, h[2] - 7, 1.2]], 2, HOT),
+    egg('wing', [-4, 20 * r, 30], [13, 5, 19], 5, { u: [1, 0, .2] }), line('foot', [[4, 6 * r, 5, 4.4], [18, 9, 1, 3.6]], 4, FOOT), line('tail', curve([[-10 * r, 0, 12, 8], [-26, 0, 5, 4]]), 7, CALM)],
+  eye: [h, norm([.86, .5, .16]), 4.1, 9, 2.5], face: [h, H * 1.12], foot: 0, aims: wing([-4, 0, 30]) }; };
+const penguin = (s) => { const r = s.round, H = 15 * s.head, h = [4, 0, 54 + H * .5]; return {
+  parts: [line('body', curve([[-3, 0, 17 * r - 3, 17 * r], [-1, 0, 28, 20 * r], [2, 0, 44, 16 * r], [3, 0, 54, 12 * r]]), 1), egg('head', h, [H, H * .98, H * .96], 11, { at: 'head' }), line('beak', [[h[0] + H * .8, 0, h[2] - 1.5, 3.6], [h[0] + H * 1.55, 0, h[2] - 3.5, 1.3]], 3, HOT),
+    egg('wing', [-2, 21.5 * r, 31], [7.5, 2.9, 18], 4, { ...CALM, u: [1, 0, .18], v: [0, 1, .3] }), line('foot', [[3, 6 * r, 5, 5.4], [19, 11, 1.2, 4]], 4, FOOT), line('tail', curve([[-8 * r, 0, 9, 6], [-23, 0, 2, 2.5]]), 6, CALM)],
+  eye: [h, norm([.78, .55, .3]), 2.4, 7, 3], face: [h, H * 1.12], foot: 0, aims: [] }; };
+const fish = (s) => { const r = s.round, scales = []; for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) { const x = 9 - i * 7.2, z = 30 + (j - 3 + (i & 1 ? .5 : 0)) * 7.4; if (hypot((x - 4) / 29, (z - 30) / (23 * r)) < .85) scales.push([[x, 0, z], [0, 1, 0]]); } return {
+  parts: [line('body', curve([[-26, 0, 30, 5], [-12, 0, 30, 9 * r], [20, 0, 30, 9 * r]]), 1), egg('trunk of a fish', [4, 0, 30], [29, 12 * r, 23 * r], 4), egg('head', [22, 0, 30], [9 * s.head, 8.5 * s.head, 12 * s.head], 6, { at: 'head' }), egg('fluke', [-39, 2, 38], [7, 3, 15], 5, { ...CALM, u: [1, 0, .55] }), egg('fluke below', [-39, 0, 22], [7, 3, 15], 5, { ...CALM, u: [1, 0, -.55] }),
+    egg('fin', [0, 0, 30 + 22 * r], [15, 2.8, 10], 5, { ...EAR, at: 'body', u: [1, 0, .25] }), egg('wing', [1, 13.5 * r, 25], [9, 2.6, 5.5], 3, { ...CALM, u: [1, -.45, .25] }), line('stand', [[-9, 0, 4, 8.5], [8, 0, 4, 9]], 8, { last: 2 }), line('nose', [[31, 0, 28, 5], [34, 0, 28, 4.4]], 4, HOT)],
+  eye: [[20, 0, 32], norm([.22, .95, .22]), 2.4, 7, 3], face: [[24, 0, 32], 14], foot: 0, aims: scales }; };
+
 /** the animals of a collection. name, colour, colour of beak or bill, and its parts for a style */
 export const COLLECTIONS = {
   round: { t: 'Round animals', animals: {
@@ -63,6 +76,14 @@ export const COLLECTIONS = {
     turtle: { t: 'Turtle', cells: 80, ink: '#3e8f6b', shape: turtle },
     elephant: { t: 'Elephant', cells: 170, ink: '#5f86ad', shape: four([15, 8.5, 30, 22, 21, 4, 35, 17, 4, 8, .25, 15, 17, 2.6, 1.15, .1, 16, 2, -.7, 1, 0]) },
     whale: { t: 'Whale', cells: 130, ink: '#2f7f9e', shape: whale },
+    giraffe: { t: 'Giraffe', cells: 170, ink: '#e9a23b', shape: four([34, 4.6, 26, 15, 12.5, 46, 72, 10, 11, 6, .3, 3, 6.5, 2.2, 1.15, .75, 18, 1.8, -.8, 0, 1]) },
+    cat: { t: 'Cat', cells: 150, ink: '#6a5c94', shape: four([15, 4.6, 27, 12.5, 13, 5, 50, 14, 3.5, 6, .2, 6, 9, 2.8, .62, .95, 34, 3.2, .95, 0, 0]) },
+    bear: { t: 'Bear', cells: 150, ink: '#a5623f', shape: four([12, 8, 27, 19, 20, 4, 30, 16.5, 7, 7.5, .3, 5.5, 5.5, 3, .75, .85, 4, 4.5, .2, 0, 0]) },
+    fox: { t: 'Fox', cells: 150, ink: '#dd5a2b', shape: four([16, 4.2, 28, 12, 12.5, 6, 45, 13, 11, 4, .35, 6.5, 11, 2.6, .6, .95, 30, 8, .15, 0, 0]) },
+    rabbit: { t: 'Rabbit', cells: 130, ink: '#efe6dc', shape: four([7, 5.5, 17, 12, 17, 4, 50, 13, 3.5, 6, .2, 4.5, 20, 3, .35, 1, 3, 6, .5, 0, 0]) },
+    owl: { t: 'Owl', cells: 150, ink: '#8a5a83', shape: owl },
+    penguin: { t: 'Penguin', cells: 130, ink: '#2f5078', shape: penguin },
+    fish: { t: 'Fish', cells: 110, ink: '#e0574f', shape: fish },
   } },
 };
 // a design keeps the place of its animal in this list, so new ones only come at the end
@@ -90,12 +111,16 @@ const stand = (A, deep) => {
 // without the points that lie on a straight way
 const few = (l) => l.filter((p, i) => { const a = l[i - 1], b = l[i + 1]; if (!a || !b) return true; const d = b.map((v, k) => v - a[k]), t = d.reduce((s, v, k) => s + v * (p[k] - a[k]), 0) / (d.reduce((s, v) => s + v * v, 0) || 1); return hypot(...p.map((v, k) => v - a[k] - d[k] * t)) > 1e-6; });
 
+// where the feet stand outside the disk, a flat bar leads to each of them, so that everything is one piece
+const armsOf = (A, k, [w, h]) => A.parts.some((p) => p.name === 'belly') ? [] : A.parts.filter((p) => ['front', 'back'].includes(p.name)).map((p) => p.l.at(-1)).filter((q) => hypot((q[0] - A.foot) * k, q[1] * k) - q[3] * k > w / 2 - 1.5).map((q) => { const r = max(1.6, h / 2); return [[A.foot * k, 0, h - r, r], [q[0] * k, q[1] * k, h - r, r]]; });
+
 /** the numbers for the core. o: animal, to, turn (0 to 1), style, size (1 as drawn), step, bar, wall, open (0 to 1), cell (its width in mm, or minus how many), round (0 to 1), seed, disk ([width, height] or null) */
 export const bodyJob = (o, stl) => {
   const A = shapeOf(o.animal, o.to, o.turn, o.style, 2.5 / (o.size || 1)), k = o.size || 1, x = (p) => p.map((v) => v * k), wall = o.wall, a = [stl ? 21 : 20, o.step, o.bar, wall, o.open, o.cell, o.round, o.seed];
-  a.push(A.parts.length);
+  const arms = o.disk ? armsOf(A, k, o.disk) : []; a.push(A.parts.length + arms.length);
   for (const p of A.parts) { const thick = p.l ? max(...p.l.map((q) => q[3])) : min(...p.r); a.push(p.soft * k, p.last, p.ink === 0 && thick * k > wall + 2 ? 1 : 0, p.ink); if (p.l) { const l = few(p.l); a.push(0, l.length, ...l.flatMap(x)); } else a.push(1, ...x(p.c), ...x(p.r), ...p.u, ...p.v); }
-  const spots = [[...x(A.face[0]), A.face[1] * k, .78, 1], ...(A.nose ? [[...x(A.nose[0]), A.nose[1] * k, .85, .95]] : []), ...(A.calm ? [[...x(A.calm[0]), A.calm[1] * k, A.calm[2], A.calm[3]]] : [])];
+  for (const l of arms) a.push(.5, 2, 0, 0, 0, 2, ...l.flat());
+  const spots = [[...x(A.face[0]), A.face[1] * k, .85, 1], ...(A.nose ? [[...x(A.nose[0]), A.nose[1] * k, 1, .95]] : []), ...(A.calm ? [[...x(A.calm[0]), A.calm[1] * k, A.calm[2], A.calm[3]]] : [])];
   a.push(spots.length, ...spots.flat(), A.aims.length, ...A.aims.flatMap(([p, d]) => [...x(p), ...d]), 1, ...x(A.eye[0]), ...A.eye[1], A.eye[2] * k, A.eye[3], A.eye[4]);
   a.push(...(o.disk ? [A.foot * k, o.disk[0] / 2, o.disk[1]] : [0, 0, 0]));
   return new Uint8Array(new Float64Array(a).buffer);
