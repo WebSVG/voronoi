@@ -70,13 +70,15 @@ export const makeStudio = (use) => {
   const front = () => { if (!shown) return; const flat = solidOf(shown.d).object === 'flat'; moved = false; aim(flat ? ready?.look?.[0] ?? -1.2 : FRONT + 0.35, flat ? ready?.look?.[1] ?? 0.75 : 0.3); };
   // the scale stays while a size changes, and only fits again when nobody is pulling and the object has become far too large or small
   const settle = () => { if (!shown || held || grab) return; const q = largest() / view.span; if (q > 1.15 || q < 0.6) { const { az, el } = view.eye(); aim(az, el); } };
-  const planes = () => view.cut(shown && solidOf(shown.d).object !== 'flat' && !whole ? { axis: 'y', side: 1, mid: true } : null);
+  /** with an even number of rooms the middle is a wall, so the cut goes through the room in front of it */
+  const beside = () => { const m = sizes(); return m.ny % 2 === 0 ? -(m.ry + m.thin) / 2 : 0; };
+  const planes = () => view.cut(shown && solidOf(shown.d).object !== 'flat' && !whole ? { axis: 'y', side: 1, mid: true, off: beside() } : null);
   // called in the frame in which the object was painted
   const paint = () => {
     const W = pic.clientWidth; if (!shown || fresh || !W) { svg.innerHTML = ''; return; } const o = solidOf(shown.d).object, at = view.at;
     if (o === 'flat') { svg.innerHTML = plate(at, { w: shown.d.w, h: shown.d.h, t: shown.size[2] }, !help ? '' : ['w', 'h'].includes(on) ? on : 't'); return; }
     const eye = view.eye(), u = [-Math.sin(eye.az), Math.cos(eye.az)];
-    svg.innerHTML = draw({ o, m: sizes(), P: whole ? null : (x, z) => at(x, 0, z), F: (x, z) => at(x * u[0], x * u[1], z), ring: (r, a, z) => at(r * Math.cos(a), r * Math.sin(a), z), eye, on, help, gap: view.span * 0.07, W, name, full: !narrow() });
+    svg.innerHTML = draw({ o, m: sizes(), P: whole ? null : (x, z) => at(x, beside(), z), F: (x, z) => at(x * u[0], x * u[1], z), ring: (r, a, z) => at(r * Math.cos(a), r * Math.sin(a), z), eye, on, help, gap: view.span * 0.07, W, name, full: !narrow() });
   };
   const touch = (k) => { if (!k) return; on = k; help = true; clearTimeout(helpT); if (!grab && !held) helpT = setTimeout(() => { help = false; view?.draw(); }, SHOWN); all('.r').forEach((e) => e.classList.toggle('on', e.dataset.row === on)); view?.draw(); };
   const spot = (e) => { const b = pic.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
